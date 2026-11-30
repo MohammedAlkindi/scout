@@ -455,6 +455,7 @@ def _recommendation_item(rank: int, place: RankedPlace, caveats: list[str]) -> R
         permit_notes=place.candidate.permit_notes,
         image_url=place.candidate.image_url,
         image_attribution=place.candidate.image_attribution,
+        opening_hours=place.candidate.opening_hours,
     )
 
 

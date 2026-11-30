@@ -155,3 +155,11 @@ def test_response_carries_the_time_zone_from_the_weather_lookup(monkeypatch: pyt
 
 def test_response_time_zone_is_null_when_the_provider_has_none() -> None:
     assert _recommend(None).timezone is None
+
+
+def test_recommendations_pass_through_mapped_opening_hours() -> None:
+    response = _recommend(None)
+    by_name = {item.location_name: item for item in response.recommendations}
+    expected = {place.name: place.opening_hours for place in places()}
+    for name, item in by_name.items():
+        assert item.opening_hours == expected[name]
