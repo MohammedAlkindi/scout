@@ -639,7 +639,9 @@ def _destination_kind(props: dict) -> str:
         return "Area"
     if place_type == "street":
         return "Street"
-    if props.get("housenumber"):
+    # Only a bare building or house point is an address; a university or
+    # museum with a street number is still a place.
+    if place_type == "house" and props.get("osm_key") in ("building", "place"):
         return "Address"
     return "Place"
 

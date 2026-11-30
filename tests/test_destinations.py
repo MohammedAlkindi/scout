@@ -93,3 +93,14 @@ def test_destination_search_keeps_same_named_places_apart_and_settlements_first(
         ("San Diego", "City", "Texas, United States"),
         ("San Diego Zoo", "Place", "San Diego, California, United States"),
     ]
+
+
+def test_destination_search_labels_numbered_landmarks_as_places(monkeypatch):
+    def respond(request):
+        return httpx.Response(200, json={"features": [
+            _feature("San Diego State University", -117.07, 32.78, type="house", osm_key="amenity", osm_value="university", housenumber="5500", city="San Diego", state="California", country="United States"),
+            _feature("1600", -117.1, 32.7, type="house", osm_key="building", osm_value="yes", housenumber="1600", city="San Diego", state="California", country="United States"),
+        ]})
+    install(monkeypatch, respond)
+    kinds = [r["kind"] for r in TestClient(app).get("/api/destinations", params={"q": "San Diego State"}).json()]
+    assert kinds == ["Place", "Address"]
