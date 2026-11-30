@@ -15,6 +15,8 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:8420",
     channel: process.env.CI ? undefined : "chrome",
     trace: "retain-on-failure",
+    // page.route() cannot see requests a service worker handles itself.
+    serviceWorkers: "block",
   },
   webServer: {
     command: `${localPython} -m uvicorn server.api:app --host 127.0.0.1 --port 8420`,

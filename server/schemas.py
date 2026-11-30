@@ -170,3 +170,7 @@ class RecommendationResponse(BaseModel):
     demo_mode: bool = False
     source_note: Optional[str] = None
     travel_plan: Optional[TravelPlanSchema] = Field(default=None, description="Set only when travel_style is requested.")
+    timezone: Optional[str] = Field(
+        default=None,
+        description="IANA time zone of the origin, e.g. Asia/Jakarta. Null when the weather provider did not report one.",
+    )

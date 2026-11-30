@@ -6,8 +6,10 @@ project should run with zero signup friction. If a paid provider is ever
 swapped in, only this module changes; callers depend on WeatherSnapshot /
 ConditionsResult, not on Open-Meteo's response shape.
 
-All timestamps are requested and interpreted as UTC (see golden_hour.py
-for the same convention across the codebase).
+Timestamps are requested as Unix seconds and handled as UTC (see
+golden_hour.py for the same convention across the codebase). The request
+also asks Open-Meteo to resolve the location's IANA time zone, which the
+frontend uses to show times in the destination's local time.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from time import perf_counter
+from typing import Optional, Union
 
 import httpx
 
@@ -41,24 +44,47 @@ class ForecastHour:
 class ConditionsResult:
     current: WeatherSnapshot
     forecast_24h: list[ForecastHour]
+    # IANA name such as "Asia/Jakarta", resolved by Open-Meteo from the
+    # coordinates. None when the provider did not report one.
+    timezone: Optional[str] = None
 
 
 def _meters_to_miles(meters: float) -> float:
     return meters / 1609.344
 
 
+def _parse_time(value: Union[int, float, str]) -> datetime:
+    """Open-Meteo time as an aware UTC datetime.
+
+    Requests use timeformat=unixtime, so values are Unix seconds. ISO strings
+    without an offset are still accepted and read as UTC.
+    """
+    if isinstance(value, bool):
+        raise TypeError("time must be a number or string")
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value, tz=timezone.utc)
+    return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+
+
+def _parse_timezone_name(data: dict) -> Optional[str]:
+    name = data.get("timezone")
+    if isinstance(name, str) and 0 < len(name) <= 64 and name.isascii() and " " not in name:
+        return name
+    return None
+
+
 def _parse_conditions(data: dict) -> ConditionsResult:
     try:
         current_block = data["current"]
         hourly = data["hourly"]
-        hourly_times: list[str] = hourly["time"]
+        hourly_times: list[Union[int, str]] = hourly["time"]
 
         # `current.time` has minute granularity (e.g. "...T15:15") while
         # `hourly.time` entries are on the hour, so they rarely match
         # exactly -- find the closest hourly slot instead of exact string
         # equality.
-        current_dt = datetime.fromisoformat(current_block["time"])
-        parsed_hourly = [datetime.fromisoformat(t) for t in hourly_times]
+        current_dt = _parse_time(current_block["time"])
+        parsed_hourly = [_parse_time(t) for t in hourly_times]
         nearest_index = min(
             range(len(parsed_hourly)), key=lambda i: abs((parsed_hourly[i] - current_dt).total_seconds())
         )
@@ -73,7 +99,7 @@ def _parse_conditions(data: dict) -> ConditionsResult:
 
         forecast = [
             ForecastHour(
-                time=datetime.fromisoformat(hourly_times[i]).replace(tzinfo=timezone.utc),
+                time=parsed_hourly[i],
                 cloud_cover_pct=float(hourly["cloud_cover"][i]),
                 wind_speed_mph=float(hourly["wind_speed_10m"][i]),
                 visibility_miles=_meters_to_miles(float(hourly["visibility"][i])),
@@ -85,7 +111,7 @@ def _parse_conditions(data: dict) -> ConditionsResult:
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise UpstreamServiceError("Weather data is temporarily unavailable.") from exc
 
-    return ConditionsResult(current=current, forecast_24h=forecast)
+    return ConditionsResult(current=current, forecast_24h=forecast, timezone=_parse_timezone_name(data))
 
 
 def _parse_utc_offset(data: dict) -> int:
@@ -109,7 +135,8 @@ async def fetch_conditions(lat: float, lng: float) -> ConditionsResult:
         "forecast_days": 2,
         "temperature_unit": "fahrenheit",
         "wind_speed_unit": "mph",
-        "timezone": "UTC",
+        "timezone": "auto",
+        "timeformat": "unixtime",
     }
     return _parse_conditions(await _fetch_open_meteo(params))
 

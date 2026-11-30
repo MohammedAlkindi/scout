@@ -28,6 +28,7 @@ def test_muscat_demo_request_uses_bundled_fallback(monkeypatch: pytest.MonkeyPat
     )
 
     assert result.demo_mode is True
+    assert result.timezone == "Asia/Muscat"
     assert result.source_note is not None
     assert len(result.recommendations) == 3
     assert result.recommendations[0].location_name == "Azaiba Beach Park"
@@ -64,6 +65,7 @@ def test_demo_fallback_applies_the_travel_style(monkeypatch: pytest.MonkeyPatch)
     )
 
     assert result.demo_mode is True
+    assert result.timezone == "Asia/Muscat"
     assert result.travel_plan is not None
     assert result.travel_plan.local_time is None
     assert len(result.travel_plan.rejected) == 3

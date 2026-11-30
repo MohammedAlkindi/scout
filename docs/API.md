@@ -215,6 +215,10 @@ Response includes:
 - resolved shot type
 - generation timestamp
 - `demo_mode` and `source_note` when Scout used its bundled fallback demo
+- `timezone`: the origin's IANA time zone (for example `Asia/Jakarta`), as
+  resolved by Open-Meteo from the coordinates, or `null` when the provider did
+  not report one. Timestamps stay UTC; the web app uses this field to show
+  light windows in the destination's local time.
 - ranked recommendations
 - best window per recommendation
 - light phase

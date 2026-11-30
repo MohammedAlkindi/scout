@@ -1,5 +1,11 @@
 import { ApiRequestError } from "../api.js";
 import type { Session, Settings, ShotType, TravelStyle } from "../types.js";
+import {
+  radiusBounds,
+  radiusForDisplay,
+  radiusToMiles,
+  radiusUnitLabel,
+} from "../units.js";
 
 export interface IntentInputHandlers {
   onSubmit: (
@@ -241,16 +247,19 @@ export function renderIntentInput(
   radiusField.className = "field";
   const radiusLabel = document.createElement("span");
   radiusLabel.className = "field__label";
-  radiusLabel.textContent = "Search radius (mi)";
+  radiusLabel.textContent = `Search radius (${radiusUnitLabel(settings.units)})`;
   const radius = document.createElement("input");
   radius.type = "number";
   radius.name = "radius";
   radius.className = "input";
-  radius.min = "1";
-  radius.max = "50";
+  const bounds = radiusBounds(settings.units);
+  radius.min = String(bounds.min);
+  radius.max = String(bounds.max);
   radius.required = true;
   radius.autocomplete = "off";
-  radius.value = String(session.searchRadiusMiles ?? settings.radiusMiles);
+  radius.value = String(
+    radiusForDisplay(session.searchRadiusMiles ?? settings.radiusMiles, settings.units),
+  );
   radiusField.append(radiusLabel, radius);
   const styleField = document.createElement("label");
   styleField.className = "field";
@@ -448,7 +457,7 @@ export function renderIntentInput(
       .onSubmit(
         selectedActivity.intent,
         selectedActivity.shotType,
-        Number(radius.value),
+        radiusToMiles(Number(radius.value), settings.units),
         style.value as TravelStyle,
         selectedActivity.label,
       )

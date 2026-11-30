@@ -22,7 +22,7 @@ Live application: [https://scoutphotography.vercel.app](https://scoutphotography
 - **Dual Runtime Transports**: Exposes identical recommendation logic over FastAPI HTTP endpoints and native Model Context Protocol (MCP) tools for agent orchestration.
 - **Offline-First Field PWA**: Pre-cached service worker architecture (`public/sw.js`) ensures photographers can view their saved shoot timeline, golden-hour chart, and equipment checklist in remote wilderness areas without cellular reception.
 - **Travel Style Constraints**: Ranks for targeted travel styles (photographer, sightseeing, family, budget, accessible) with explicit constraint explanations and rejection telemetry.
-- **Field Plan Export**: Generates portable, self-contained Markdown shoot briefs and RFC 5545 `.ics` calendar events for golden-hour reservations in device-local time with UTC timestamps.
+- **Field Plan Export**: Generates portable, self-contained Markdown shoot briefs and RFC 5545 `.ics` calendar events for golden-hour reservations with UTC timestamps; the app shows windows in the destination's local time.
 - **Distributed Edge Cache Support**: In-memory L1 cache with built-in Upstash Redis / Vercel KV REST integration to eliminate upstream API cold-start latency.
 - **Resilient Fallback**: Includes a guaranteed Muscat demo flow for walkthroughs and automated testing when third-party upstream providers are slow.
 

@@ -1,5 +1,5 @@
 // Scout Service Worker for Offline Field Planning
-const CACHE_NAME = 'scout-v2';
+const CACHE_NAME = 'scout-v3';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -14,7 +14,9 @@ const PRECACHE_ASSETS = [
   '/assets/settings.js',
   '/assets/share.js',
   '/assets/storage.js',
+  '/assets/time.js',
   '/assets/types.js',
+  '/assets/units.js',
   '/assets/views/fieldPlan.js',
   '/assets/views/intentInput.js',
   '/assets/views/locationGrant.js',
@@ -46,6 +48,11 @@ self.addEventListener('fetch', (event) => {
 
   // Ignore non-GET requests
   if (event.request.method !== 'GET') {
+    return;
+  }
+
+  // API responses are live data: never serve them from the cache.
+  if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) {
     return;
   }
 

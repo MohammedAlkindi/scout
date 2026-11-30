@@ -1,5 +1,7 @@
 import { formatLightPhase } from "../format.js";
 import { buildShareUrl } from "../share.js";
+import { describeWindow, zoneNote } from "../time.js";
+import { formatDistance as formatUnitDistance } from "../units.js";
 import type {
   RecommendationItem,
   RecommendationResponse,
@@ -12,33 +14,18 @@ export interface ShortlistHandlers {
   onRefresh: () => void;
 }
 
-const timeFormatters: Record<Settings["timeFormat"], Intl.DateTimeFormat> = {
-  "12h": new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }),
-  "24h": new Intl.DateTimeFormat(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }),
-};
-
 function formatTimeWindow(
   startUtc: string,
   endUtc: string,
   settings: Settings,
+  timeZone: string | null | undefined,
 ): string {
-  const formatter = timeFormatters[settings.timeFormat];
-  return `${formatter.format(new Date(startUtc))} - ${formatter.format(new Date(endUtc))}`;
+  const text = describeWindow(startUtc, endUtc, settings, timeZone);
+  return text.device === null ? text.primary : `${text.primary} (${text.device} your time)`;
 }
 
 function formatDistance(miles: number, settings: Settings): string {
-  if (settings.units === "metric") {
-    return `${(miles * 1.609344).toFixed(1)} km`;
-  }
-  return `${miles.toFixed(1)} mi`;
+  return formatUnitDistance(miles, settings.units);
 }
 
 function isNumber(value: unknown): value is number {
@@ -253,6 +240,7 @@ function buildMap(response: RecommendationResponse): HTMLElement {
 function buildLightLine(
   item: RecommendationItem,
   settings: Settings,
+  timeZone: string | null | undefined,
 ): HTMLElement {
   const line = document.createElement("p");
   line.className = `place__light place__light--${item.light_phase}`;
@@ -264,12 +252,20 @@ function buildLightLine(
   phase.textContent = formatLightPhase(item.light_phase);
   const window = document.createElement("span");
   window.className = "place__light-window";
-  window.textContent = formatTimeWindow(
+  const text = describeWindow(
     item.best_window.start_utc,
     item.best_window.end_utc,
     settings,
+    timeZone,
   );
+  window.textContent = text.primary;
   line.append(dot, phase, window);
+  if (text.device !== null) {
+    const device = document.createElement("span");
+    device.className = "place__light-device";
+    device.textContent = `${text.device} your time`;
+    line.append(device);
+  }
   return line;
 }
 
@@ -383,7 +379,7 @@ function buildReportText(
     "",
     `Activity: ${response.intent}`,
     `Score: ${item.score}/100 (${confidenceLabel(item)} confidence)`,
-    `Best window: ${formatTimeWindow(item.best_window.start_utc, item.best_window.end_utc, settings)}`,
+    `Best window: ${formatTimeWindow(item.best_window.start_utc, item.best_window.end_utc, settings, response.timezone)}`,
     `Light: ${formatLightPhase(item.light_phase)}`,
     `Distance: ${formatDistance(item.distance_miles, settings)}`,
     `Coordinates: ${item.latitude.toFixed(4)}, ${item.longitude.toFixed(4)}`,
@@ -622,7 +618,7 @@ function buildPlace(
     verify.appendChild(none);
   }
 
-  body.append(head, meta, buildLightLine(item, settings), summary);
+  body.append(head, meta, buildLightLine(item, settings, response.timezone), summary);
   const reasons = buildReasons(item);
   if (reasons !== null) body.appendChild(reasons);
   body.append(actions, evidence, verify, buildSources(item, response));
@@ -667,14 +663,13 @@ export function renderResults(
   heading.tabIndex = -1;
   const freshness = document.createElement("p");
   freshness.className = "lede";
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const generated = new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(response.generated_at));
-  freshness.textContent = `${response.recommendations.length} places for “${response.intent}”, generated ${generated}. Times are in ${zone}.`;
+  freshness.textContent = `${response.recommendations.length} places for “${response.intent}”, generated ${generated}. ${zoneNote(response.timezone)}`;
   text.append(heading, freshness);
   header.append(text, buildShareControls(response));
   root.append(header);

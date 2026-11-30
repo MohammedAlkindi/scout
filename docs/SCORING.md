@@ -41,7 +41,8 @@ keywords in `server/orchestration.py`.
 - morning blue hour
 - evening blue hour
 
-All returned timestamps are UTC.
+All returned timestamps are UTC. Recommendation responses also carry the
+origin's IANA `timezone` so clients can show windows in destination time.
 
 Scout scores upcoming golden-hour and blue-hour windows first. If the current
 day's windows have passed, it looks at the next morning's windows.

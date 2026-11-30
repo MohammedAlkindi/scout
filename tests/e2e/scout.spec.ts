@@ -375,7 +375,7 @@ test("persists settings changes and applies them to recommendation units and tim
 
   await expect(page.locator("#recommendation-1")).toContainText("6.0 km");
   await expect(page.locator("#recommendation-1")).toContainText(
-    /\d{2}:\d{2} - \d{2}:\d{2}/,
+    /\d{2}:\d{2} – \d{2}:\d{2}/,
   );
   await expect(page.locator("#recommendation-1")).not.toContainText(/AM|PM/);
 });
@@ -716,4 +716,105 @@ test("editing priorities refreshes the search without losing shoot notes", async
     page.getByLabel("Recheck weather before leaving"),
   ).not.toBeChecked();
   expect(count).toBe(2);
+});
+
+function zonedFixture(
+  timezone: string | undefined,
+  windows: ReadonlyArray<readonly [string, string]>,
+) {
+  const first = recommendationFixture.recommendations[0]!;
+  return {
+    ...recommendationFixture,
+    ...(timezone === undefined ? {} : { timezone }),
+    recommendations: windows.map(([start_utc, end_utc], index) => ({
+      ...first,
+      rank: index + 1,
+      location_name: `Place ${index + 1}`,
+      latitude: first.latitude + index * 0.01,
+      best_window: { start_utc, end_utc },
+    })),
+  };
+}
+
+test.describe("viewed from California", () => {
+  test.use({ timezoneId: "America/Los_Angeles", locale: "en-US" });
+
+  test("shows Jakarta light windows in Jakarta time with the viewer's time alongside", async ({
+    page,
+  }) => {
+    await openFixtureScout(
+      page,
+      zonedFixture("Asia/Jakarta", [
+        ["2027-01-05T10:41:00Z", "2027-01-05T11:20:00Z"],
+        // 03:00 on Jan 6 in Jakarta is still noon on Jan 5 in California.
+        ["2027-01-05T20:00:00Z", "2027-01-05T20:40:00Z"],
+      ]),
+    );
+    await expect(page.getByText("Times are local to the destination (Asia/Jakarta)")).toBeVisible();
+    const first = page.locator("#recommendation-1");
+    await expect(first).toContainText("Tue, Jan 5, 5:41 PM – 6:20 PM GMT+7");
+    await expect(first).toContainText("Tue, Jan 5, 2:41 AM – 3:20 AM PST your time");
+    const second = page.locator("#recommendation-2");
+    await expect(second).toContainText("Wed, Jan 6, 3:00 AM – 3:40 AM GMT+7");
+    await expect(second).toContainText("Tue, Jan 5, 12:00 PM – 12:40 PM PST your time");
+
+    await page.getByRole("button", { name: "Plan Place 1", exact: true }).click();
+    await expect(page.locator("#field-plan")).toContainText("Tue, Jan 5, 5:41 PM – 6:20 PM GMT+7");
+    await expect(page.locator("#field-plan")).toContainText("2:41 AM – 3:20 AM PST on this device");
+  });
+
+  test("labels saved results without a time zone as device time", async ({ page }) => {
+    await openFixtureScout(
+      page,
+      zonedFixture(undefined, [["2027-01-05T10:41:00Z", "2027-01-05T11:20:00Z"]]),
+    );
+    await expect(page.getByText("Times are in your time zone (America/Los_Angeles)")).toBeVisible();
+    await expect(page.locator("#recommendation-1")).toContainText("Tue, Jan 5, 2:41 AM – 3:20 AM PST");
+    await expect(page.locator("#recommendation-1")).not.toContainText("your time");
+  });
+});
+
+test.describe("viewed from Tokyo", () => {
+  test.use({ timezoneId: "Asia/Tokyo", locale: "en-US" });
+
+  test("follows daylight saving at the destination", async ({ page }) => {
+    await openFixtureScout(
+      page,
+      zonedFixture("America/New_York", [
+        // New York moves to EDT at 07:00 UTC on 14 March 2027.
+        ["2027-03-13T23:00:00Z", "2027-03-13T23:30:00Z"],
+        ["2027-03-14T23:00:00Z", "2027-03-14T23:30:00Z"],
+      ]),
+    );
+    await expect(page.locator("#recommendation-1")).toContainText("Sat, Mar 13, 6:00 PM – 6:30 PM EST");
+    await expect(page.locator("#recommendation-2")).toContainText("Sun, Mar 14, 7:00 PM – 7:30 PM EDT");
+    await expect(page.locator("#recommendation-2")).toContainText("Mon, Mar 15, 8:00 AM – 8:30 AM GMT+9 your time");
+  });
+});
+
+test("metric settings show and send the radius in kilometres", async ({ page }) => {
+  let radius: unknown;
+  await page.route("**/api/recommendation", async (route) => {
+    radius = (route.request().postDataJSON() as { radius_miles?: unknown }).radius_miles;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(recommendationFixture),
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open settings" }).click();
+  const settingsPanel = page.locator("#settings-panel");
+  await settingsPanel.getByRole("button", { name: "metric" }).click();
+  await expect(settingsPanel.getByLabel("Default search radius in kilometres")).toHaveValue("24");
+  await expect(settingsPanel.getByText("24 km")).toBeVisible();
+  await settingsPanel.getByRole("button", { name: "Close settings" }).click();
+
+  await page.getByRole("button", { name: "Scout Muscat", exact: true }).click();
+  await expect(page.getByLabel("Search radius (km)")).toHaveValue("24");
+  await page.getByLabel("Search radius (km)").fill("8");
+  await page.locator(".composer").getByRole("button", { name: "Scout", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Compare your shortlist" })).toBeVisible();
+  expect(radius).toBe(4.97);
+  await expect(page.locator("#recommendation-1")).toContainText("6.0 km");
 });

@@ -141,3 +141,17 @@ def test_mcp_tool_exposes_travel_style() -> None:
 
     assert "travel_style" not in schema["required"]
     assert schema["$defs"]["TravelStyle"]["enum"] == [style.value for style in TravelStyle]
+
+
+def test_response_carries_the_time_zone_from_the_weather_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    async def zoned_conditions(*args: object, **kwargs: object) -> object:
+        return replace(_CONDITIONS, timezone="Asia/Muscat")
+
+    monkeypatch.setattr(orchestration, "_fetch_conditions_cached", zoned_conditions)
+    assert _recommend(None).timezone == "Asia/Muscat"
+
+
+def test_response_time_zone_is_null_when_the_provider_has_none() -> None:
+    assert _recommend(None).timezone is None

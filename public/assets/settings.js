@@ -1,3 +1,4 @@
+import { radiusBounds, radiusForDisplay, radiusToMiles, radiusUnitLabel, } from "./units.js";
 const ACTIVITY_TYPES = [
     "landscape",
     "portrait",
@@ -86,15 +87,17 @@ export function initSettingsPanel(options) {
         radiusRow.className = "range-row";
         const range = document.createElement("input");
         range.type = "range";
-        range.setAttribute("aria-label", "Default search radius in miles");
-        range.min = "1";
-        range.max = "50";
-        range.value = String(settings.radiusMiles);
+        const unit = radiusUnitLabel(settings.units);
+        const bounds = radiusBounds(settings.units);
+        range.setAttribute("aria-label", `Default search radius in ${unit === "km" ? "kilometres" : "miles"}`);
+        range.min = String(bounds.min);
+        range.max = String(bounds.max);
+        range.value = String(radiusForDisplay(settings.radiusMiles, settings.units));
         const radiusValue = document.createElement("span");
         radiusValue.className = "data";
-        radiusValue.textContent = `${settings.radiusMiles} mi`;
+        radiusValue.textContent = `${range.value} ${unit}`;
         range.addEventListener("input", () => {
-            const radiusMiles = Number(range.value);
+            const radiusMiles = radiusToMiles(Number(range.value), current.units);
             update({ ...current, radiusMiles });
         });
         radiusRow.append(range, radiusValue);

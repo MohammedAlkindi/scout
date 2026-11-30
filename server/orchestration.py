@@ -611,6 +611,8 @@ def _build_demo_recommendation(
         demo_mode=True,
         source_note=_DEMO_SOURCE_NOTE,
         travel_plan=travel_plan,
+        # The bundled demo is only served for Muscat requests.
+        timezone="Asia/Muscat",
     )
 
 
@@ -689,4 +691,5 @@ async def build_recommendation(
             if any(candidate.data_source == "photon" for candidate in candidates) else None
         ),
         travel_plan=travel_plan,
+        timezone=conditions.timezone,
     )

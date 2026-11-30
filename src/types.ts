@@ -104,6 +104,8 @@ export interface RecommendationResponse {
   demo_mode?: boolean;
   source_note?: string | null;
   travel_plan?: TravelPlan | null;
+  /** IANA zone of the origin, e.g. "Asia/Jakarta". Absent in older saved results. */
+  timezone?: string | null;
 }
 
 export interface RecommendationRequest {

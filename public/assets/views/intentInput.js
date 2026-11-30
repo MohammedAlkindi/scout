@@ -1,4 +1,5 @@
 import { ApiRequestError } from "../api.js";
+import { radiusBounds, radiusForDisplay, radiusToMiles, radiusUnitLabel, } from "../units.js";
 const ACTIVITY_OPTIONS = [
     {
         id: "coastal-sunset",
@@ -190,16 +191,17 @@ export function renderIntentInput(root, session, settings, handlers) {
     radiusField.className = "field";
     const radiusLabel = document.createElement("span");
     radiusLabel.className = "field__label";
-    radiusLabel.textContent = "Search radius (mi)";
+    radiusLabel.textContent = `Search radius (${radiusUnitLabel(settings.units)})`;
     const radius = document.createElement("input");
     radius.type = "number";
     radius.name = "radius";
     radius.className = "input";
-    radius.min = "1";
-    radius.max = "50";
+    const bounds = radiusBounds(settings.units);
+    radius.min = String(bounds.min);
+    radius.max = String(bounds.max);
     radius.required = true;
     radius.autocomplete = "off";
-    radius.value = String(session.searchRadiusMiles ?? settings.radiusMiles);
+    radius.value = String(radiusForDisplay(session.searchRadiusMiles ?? settings.radiusMiles, settings.units));
     radiusField.append(radiusLabel, radius);
     const styleField = document.createElement("label");
     styleField.className = "field";
@@ -363,7 +365,7 @@ export function renderIntentInput(root, session, settings, handlers) {
         const skeleton = renderSkeleton();
         root.appendChild(skeleton);
         handlers
-            .onSubmit(selectedActivity.intent, selectedActivity.shotType, Number(radius.value), style.value, selectedActivity.label)
+            .onSubmit(selectedActivity.intent, selectedActivity.shotType, radiusToMiles(Number(radius.value), settings.units), style.value, selectedActivity.label)
             .catch((error) => {
             isSubmitting = false;
             submit.disabled = false;

@@ -99,6 +99,7 @@ export function createDemoSession(): Session {
       shot_type: "landscape",
       generated_at: generatedAt,
       demo_mode: true,
+      timezone: "Asia/Muscat",
       source_note: "Bundled demo plan using static Muscat places and fresh relative light windows.",
       recommendations: [
         {

@@ -1,3 +1,4 @@
+import { describeWindow } from "../time.js";
 const CHECKS = [
     ["access", "Confirm access, opening hours and any permits"],
     ["route", "Check the actual route, parking and travel time"],
@@ -98,19 +99,19 @@ export function renderFieldPlan(root, item, response, settings, initial, onChang
     name.tabIndex = -1;
     const time = document.createElement("p");
     time.className = "plan-window";
-    const format = new Intl.DateTimeFormat(undefined, {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: settings.timeFormat === "12h",
-        timeZoneName: "short",
-    });
-    time.textContent = `${format.format(new Date(item.best_window.start_utc))} - ${format.format(new Date(item.best_window.end_utc))}`;
+    const windowText = describeWindow(item.best_window.start_utc, item.best_window.end_utc, settings, response.timezone);
+    time.textContent = windowText.primary;
+    const deviceTime = document.createElement("p");
+    deviceTime.className = "plan-window__device muted small";
+    deviceTime.textContent = windowText.destinationKnown
+        ? windowText.device === null
+            ? "Same clock time as this device."
+            : `${windowText.device} on this device.`
+        : "Shown in this device's time zone; the destination's zone was not reported.";
     const context = document.createElement("p");
     context.className = "lede";
     context.textContent = `${item.conditions_summary} This is the light window only; add time to travel and set up.`;
-    header.append(name, time, context);
+    header.append(name, time, deviceTime, context);
     const actions = document.createElement("div");
     actions.className = "plan-actions";
     const directions = document.createElement("a");
@@ -134,7 +135,7 @@ export function renderFieldPlan(root, item, response, settings, initial, onChang
     exportBrief.textContent = "Download field brief";
     exportBrief.addEventListener("click", () => {
         const checks = CHECKS.map(([id, label]) => `- [${plan.checks.includes(id) ? "x" : " "}] ${label}`).join("\n");
-        download(`# Scout field brief\n\n${item.location_name}\n${time.textContent}\nCoordinates: ${item.latitude}, ${item.longitude}\n${context.textContent}\n\n${response.source_note ?? "OpenStreetMap and Open-Meteo; verify locally."}\n\n## Before you go\n${checks}\n\n## Shoot notes\n${plan.notes || "No notes yet."}\n\nDirections: ${directions.href}\n`, "scout-field-brief.md", "text/markdown;charset=utf-8");
+        download(`# Scout field brief\n\n${item.location_name}\nLight window: ${windowText.primary}${windowText.device === null ? "" : ` (${windowText.device} on the device that made this brief)`}\nCoordinates: ${item.latitude}, ${item.longitude}\n${context.textContent}\n\n${response.source_note ?? "OpenStreetMap and Open-Meteo; verify locally."}\n\n## Before you go\n${checks}\n\n## Shoot notes\n${plan.notes || "No notes yet."}\n\nDirections: ${directions.href}\n`, "scout-field-brief.md", "text/markdown;charset=utf-8");
     });
     actions.append(directions, calendar, exportBrief);
     const grid = document.createElement("div");
