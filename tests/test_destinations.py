@@ -51,3 +51,45 @@ def test_destination_search_rejects_short_input_before_upstream(monkeypatch):
         pytest.fail("invalid input must not call upstream")
     install(monkeypatch, unexpected)
     assert TestClient(app).get("/api/destinations", params={"q": "x"}).status_code == 422
+
+
+def _feature(name, lng, lat, **props):
+    return {"properties": {"name": name, **props}, "geometry": {"type": "Point", "coordinates": [lng, lat]}}
+
+
+def test_destination_search_drops_transit_duplicates_and_labels_kinds(monkeypatch):
+    def respond(request):
+        assert request.url.params["limit"] == "12"
+        lrt = dict(type="house", osm_key="railway", osm_value="light_rail", city="Jakarta", state="Java", country="Indonesia")
+        return httpx.Response(200, json={"features": [
+            _feature("Jakarta", 106.83, -6.18, type="city", osm_key="place", osm_value="city", state="Java", country="Indonesia"),
+            _feature("Jakarta LRT", 106.90, -6.16, **lrt),
+            _feature("Jakarta LRT", 106.85, -6.20, **lrt),
+            _feature("Jakarta Kota", 106.81, -6.14, type="house", osm_key="railway", osm_value="station", city="Jakarta", state="Java", country="Indonesia"),
+            _feature("Indonesia", 117.89, -2.48, type="country", osm_key="place", osm_value="country", country="Indonesia"),
+        ]})
+    install(monkeypatch, respond)
+    results = TestClient(app).get("/api/destinations", params={"q": "Jakarta"}).json()
+    assert [(r["name"], r["kind"], r["region"]) for r in results] == [
+        ("Jakarta", "City", "Java, Indonesia"),
+        ("Indonesia", "Country", ""),
+    ]
+
+
+def test_destination_search_keeps_same_named_places_apart_and_settlements_first(monkeypatch):
+    def respond(request):
+        return httpx.Response(200, json={"features": [
+            _feature("San Diego", -117.16, 32.72, type="city", osm_key="place", osm_value="city", county="San Diego", state="California", country="United States"),
+            _feature("San Diego Zoo", -117.15, 32.74, type="house", osm_key="tourism", osm_value="zoo", city="San Diego", state="California", country="United States"),
+            _feature("San Diego", -116.77, 32.96, type="county", osm_key="place", osm_value="county", state="California", country="United States"),
+            _feature("San Diego", -98.24, 27.76, type="city", osm_key="place", osm_value="town", state="Texas", country="United States"),
+            _feature("San Diego", -117.16, 32.72, type="city", osm_key="place", osm_value="city", state="California", country="United States"),
+        ]})
+    install(monkeypatch, respond)
+    results = TestClient(app).get("/api/destinations", params={"q": "San Diego"}).json()
+    assert [(r["name"], r["kind"], r["region"]) for r in results] == [
+        ("San Diego", "City", "California, United States"),
+        ("San Diego", "County", "California, United States"),
+        ("San Diego", "City", "Texas, United States"),
+        ("San Diego Zoo", "Place", "San Diego, California, United States"),
+    ]

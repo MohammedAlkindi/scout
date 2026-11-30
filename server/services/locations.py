@@ -615,6 +615,39 @@ async def find_locations(lat: float, lng: float, radius_miles: float, intent: st
 
 _destination_cache: TTLCache[list[dict]] = TTLCache()
 
+# Transit platforms and stops share their city's name ("Jakarta LRT" appears
+# once per platform), so they crowd real destinations out of the list.
+_DESTINATION_SKIPPED_OSM_KEYS = frozenset({"railway", "public_transport"})
+_SETTLEMENT_VALUES = frozenset({"city", "town", "village", "hamlet", "municipality"})
+_AREA_TYPES = frozenset({"district", "locality"})
+_DESTINATION_LIMIT = 6
+
+
+def _destination_kind(props: dict) -> str:
+    """A short, user-facing label that tells same-named results apart."""
+    place_type = props.get("type")
+    osm_value = props.get("osm_value")
+    if place_type == "country":
+        return "Country"
+    if place_type == "state":
+        return "Region"
+    if place_type == "county":
+        return "County"
+    if osm_value in _SETTLEMENT_VALUES or place_type == "city":
+        return "City"
+    if place_type in _AREA_TYPES:
+        return "Area"
+    if place_type == "street":
+        return "Street"
+    if props.get("housenumber"):
+        return "Address"
+    return "Place"
+
+
+def _destination_priority(kind: str) -> int:
+    """Settlements and administrative areas before landmarks and addresses."""
+    return 0 if kind in ("City", "Country", "Region", "County", "Area") else 1
+
 
 async def search_destinations(query: str) -> list[dict]:
     """Resolve a named origin with Photon; cache and rate-limit public lookups."""
@@ -630,12 +663,13 @@ async def search_destinations(query: str) -> list[dict]:
             async with asyncio.timeout(config.PHOTON_TIMEOUT_SECONDS):
                 async with httpx.AsyncClient(timeout=config.PHOTON_TIMEOUT_SECONDS) as client:
                     response = await client.get(config.PHOTON_SEARCH_BASE_URL,
-                        params={"q": query, "limit": 6, "lang": "en"}, headers={"User-Agent": config.HTTP_USER_AGENT})
+                        params={"q": query, "limit": 12, "lang": "en"}, headers={"User-Agent": config.HTTP_USER_AGENT})
                     response.raise_for_status()
                     data = response.json()
             if not isinstance(data, dict) or not isinstance(data.get("features"), list):
                 raise ValueError("expected feature collection")
             results = []
+            seen: set[tuple[str, str, str]] = set()
             for feature in data["features"]:
                 if not isinstance(feature, dict):
                     continue
@@ -651,12 +685,20 @@ async def search_destinations(query: str) -> list[dict]:
                 lng, lat = coords
                 if not (-90 <= lat <= 90 and -180 <= lng <= 180):
                     continue
+                if props.get("osm_key") in _DESTINATION_SKIPPED_OSM_KEYS:
+                    continue
                 region = ", ".join(dict.fromkeys(v for v in [props.get("city"), props.get("state"), props.get("country")] if isinstance(v, str) and v != name))
+                kind = _destination_kind(props)
+                key = (name.strip().casefold(), region.casefold(), kind)
+                if key in seen:
+                    continue
+                seen.add(key)
                 results.append({"name": name, "region": region, "latitude": lat, "longitude": lng,
-                    "kind": "City" if props.get("osm_value") in ("city", "town", "village") else "Place",
-                    "description": "OpenStreetMap search result", "tags": [], "featured": False})
+                    "kind": kind, "description": "OpenStreetMap search result", "tags": [], "featured": False})
+            # Stable sort: keeps Photon's relevance order within each group.
+            results.sort(key=lambda result: _destination_priority(result["kind"]))
             record_upstream_call("photon_search", "success", round((perf_counter() - started) * 1000), response.status_code)
-            return results[:6]
+            return results[:_DESTINATION_LIMIT]
         except httpx.HTTPStatusError as exc:
             record_upstream_call("photon_search", "http_error", round((perf_counter() - started) * 1000), exc.response.status_code)
             if exc.response.status_code == 429:
