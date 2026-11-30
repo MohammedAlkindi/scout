@@ -350,22 +350,22 @@ def _infer_shot_type(intent: str) -> ShotType:
 def _upcoming_light_windows(
     latitude: float, longitude: float, now: datetime
 ) -> list[tuple[GHTimeWindow, WindowLightContext]]:
-    """Golden/blue hour windows still ahead today, or tomorrow morning's if today's have passed."""
-    today = golden_hour_service.compute_golden_hour(latitude, longitude, now.date())
-    named_today = [
-        today.blue_hour_morning,
-        today.golden_hour_morning,
-        today.golden_hour_evening,
-        today.blue_hour_evening,
-    ]
-    upcoming = [w for w in named_today if w is not None and w.end > now]
-    golden: GoldenHourResult = today
+    """The windows of the first solar day that still has a window ahead.
 
-    if not upcoming:
-        golden = golden_hour_service.compute_golden_hour(latitude, longitude, now.date() + timedelta(days=1))
-        upcoming = [w for w in [golden.blue_hour_morning, golden.golden_hour_morning] if w is not None]
-
-    return [(window, classify_window(golden, window.start, window.end)) for window in upcoming]
+    Solar days are local: east of UTC, a place's next morning can begin
+    before the UTC date changes, and west of UTC its evening can run past
+    UTC midnight. So days around the UTC date are checked in order, and only
+    windows that have not ended are returned. (Checking just the UTC date and
+    then tomorrow's mornings returned windows that had already ended, e.g.
+    Jakarta between sunrise and 00:00 UTC.)
+    """
+    for offset in (-1, 0, 1, 2):
+        day = golden_hour_service.compute_golden_hour(latitude, longitude, now.date() + timedelta(days=offset))
+        named = [day.blue_hour_morning, day.golden_hour_morning, day.golden_hour_evening, day.blue_hour_evening]
+        upcoming = [window for window in named if window is not None and window.end > now]
+        if upcoming:
+            return [(window, classify_window(day, window.start, window.end)) for window in upcoming]
+    return []
 
 
 def _conditions_summary(weather: WeatherSnapshot) -> str:

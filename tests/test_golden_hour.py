@@ -175,3 +175,40 @@ def test_classify_window_edge_scores_lower_centrality_than_center() -> None:
     at_center = classify_window(result, center - timedelta(minutes=1), center + timedelta(minutes=1))
     at_edge = classify_window(result, window.start, window.start + timedelta(minutes=2))
     assert at_center.centrality > at_edge.centrality
+
+
+# _upcoming_light_windows picks the windows Scout scores. It must never offer
+# one that has already ended, whichever side of UTC the place is on.
+
+
+@pytest.mark.parametrize(
+    ("latitude", "longitude", "now"),
+    [
+        # Jakarta, 06:30 local on 1 Dec: the morning windows ended at ~23:00 UTC.
+        (-6.1754, 106.8272, datetime(2026, 11, 30, 23, 30, tzinfo=timezone.utc)),
+        # Auckland, just after local sunrise, still 30 Nov in UTC.
+        (-36.8485, 174.7633, datetime(2026, 11, 30, 17, 0, tzinfo=timezone.utc)),
+        # Los Angeles, 18:30 local on 30 Nov (02:30 UTC on 1 Dec): evening blue hour.
+        (34.0522, -118.2437, datetime(2026, 12, 1, 2, 30, tzinfo=timezone.utc)),
+        # Muscat in the middle of the day.
+        (23.5793, 58.4025, datetime(2026, 11, 30, 8, 0, tzinfo=timezone.utc)),
+    ],
+)
+def test_upcoming_light_windows_have_not_ended(latitude, longitude, now):
+    from server.orchestration import _upcoming_light_windows
+
+    windows = _upcoming_light_windows(latitude, longitude, now)
+    assert windows
+    assert all(window.end > now for window, _light in windows)
+    # The next window starts within a day, not two.
+    assert min(window.start for window, _light in windows) < now + timedelta(hours=24)
+
+
+def test_los_angeles_evening_keeps_the_blue_hour_in_progress():
+    from server.orchestration import _upcoming_light_windows
+
+    # Sunset in LA on 30 Nov is ~00:45 UTC on 1 Dec; dusk ~01:12 UTC.
+    now = datetime(2026, 12, 1, 0, 50, tzinfo=timezone.utc)
+    windows = _upcoming_light_windows(34.0522, -118.2437, now)
+    first = min(window.start for window, _light in windows)
+    assert first < now  # the blue hour that is happening now
