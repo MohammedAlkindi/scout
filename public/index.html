@@ -1,22 +1,44 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <title>Scout</title>
+    <title>Scout – Find photography locations by light and weather</title>
     <meta
       name="description"
-      content="Location-aware photography and outdoor activity recommendations, grounded in live conditions."
+      content="Scout finds places to photograph near any destination and ranks them by sunlight, weather and access, with the best time to go in local time."
     />
+    <link rel="canonical" href="https://scoutphotography.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Scout" />
+    <meta property="og:title" content="Scout – Find your next shot" />
+    <meta
+      property="og:description"
+      content="Discover photography locations based on light, weather and real-world conditions. Free and open source."
+    />
+    <meta property="og:url" content="https://scoutphotography.vercel.app/" />
+    <meta property="og:image" content="https://scoutphotography.vercel.app/social-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Scout's search form: Where are you shooting? What are you shooting?" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f4f4f4" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Scout" />
+    <script>
+      // Apply the saved theme before first paint. Light unless chosen otherwise.
+      try {
+        var saved = JSON.parse(localStorage.getItem("scout:settings") || "null");
+        if (saved && (saved.theme === "dark" || saved.theme === "system")) {
+          document.documentElement.dataset.theme = saved.theme;
+        }
+      } catch (error) {}
+    </script>
     <link rel="manifest" href="manifest.json" />
     <link
       rel="preload"
@@ -46,7 +68,8 @@
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>
           </button>
         </div>
-        <button class="button button--primary sidebar__new" id="new-session" type="button">
+        <button class="button sidebar__new" id="new-session" type="button">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
           New scout
         </button>
         <input
@@ -56,6 +79,7 @@
           placeholder="Search scouts"
           aria-label="Search scouts"
           autocomplete="off"
+          hidden
         />
         <div class="sidebar__sessions" id="session-list"></div>
         <button
@@ -64,6 +88,7 @@
           type="button"
           aria-label="Open settings"
         >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="2.25" /><path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.06 1.06M11.34 11.34l1.06 1.06M3.6 12.4l1.06-1.06M11.34 4.66l1.06-1.06" stroke-linecap="round" /></svg>
           Settings
         </button>
       </aside>
@@ -81,9 +106,28 @@
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h14M2 9h14M2 13.5h14" /></svg>
           </button>
           <div class="topbar__title" id="active-session-title">New scout</div>
-          <nav class="steps" id="steps" aria-label="Steps"></nav>
+          <nav class="steps" id="steps" aria-label="Steps" hidden></nav>
         </header>
-        <section class="content" id="main-content" tabindex="-1"></section>
+        <section class="content" id="main-content" tabindex="-1">
+          <!-- Replaced by the app on load; kept for crawlers and no-JS visitors. -->
+          <div class="view view--search">
+            <header class="hero">
+              <h1>Find your next shot.</h1>
+              <p class="lede">
+                Discover photography locations based on light, weather and
+                real-world conditions.
+              </p>
+            </header>
+            <noscript>
+              <p class="lede">
+                Scout needs JavaScript to search places. It ranks nearby
+                locations from OpenStreetMap against the next golden and blue
+                hours and the Open-Meteo forecast, then shows the best time to
+                go in the destination's local time.
+              </p>
+            </noscript>
+          </div>
+        </section>
       </main>
     </div>
 

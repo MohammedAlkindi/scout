@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS: Settings = {
   radiusMiles: 15,
   activityTypes: ["landscape", "portrait", "wildlife"],
   timeFormat: "12h",
-  theme: "system",
+  theme: "light",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -6,7 +6,7 @@ export const DEFAULT_SETTINGS = {
     radiusMiles: 15,
     activityTypes: ["landscape", "portrait", "wildlife"],
     timeFormat: "12h",
-    theme: "system",
+    theme: "light",
 };
 function isRecord(value) {
     return typeof value === "object" && value !== null;

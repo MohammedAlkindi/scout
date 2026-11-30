@@ -1,5 +1,5 @@
 // Scout Service Worker for Offline Field Planning
-const CACHE_NAME = 'scout-v3';
+const CACHE_NAME = 'scout-v4';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -9,7 +9,9 @@ const PRECACHE_ASSETS = [
   '/fonts/dm-sans-latin.woff2',
   '/fonts/dm-mono-400-latin.woff2',
   '/assets/main.js',
+  '/assets/activities.js',
   '/assets/api.js',
+  '/assets/destinations.js',
   '/assets/format.js',
   '/assets/settings.js',
   '/assets/share.js',
@@ -17,10 +19,11 @@ const PRECACHE_ASSETS = [
   '/assets/time.js',
   '/assets/types.js',
   '/assets/units.js',
+  '/assets/views/combobox.js',
   '/assets/views/fieldPlan.js',
-  '/assets/views/intentInput.js',
-  '/assets/views/locationGrant.js',
-  '/assets/views/results.js'
+  '/assets/views/place.js',
+  '/assets/views/results.js',
+  '/assets/views/search.js'
 ];
 
 self.addEventListener('install', (event) => {

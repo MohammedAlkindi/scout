@@ -7,11 +7,12 @@ const ACTIVITY_TYPES = [
     "hiking",
     "astro",
 ];
+const REPOSITORY_URL = "https://github.com/MohammedAlkindi/scout";
+const BUG_REPORT_URL = `${REPOSITORY_URL}/issues/new?template=bug_report.yml`;
+const IDEA_URL = `${REPOSITORY_URL}/issues/new?template=feature_request.yml`;
 function applyTheme(theme) {
-    if (theme === "system") {
-        document.documentElement.removeAttribute("data-theme");
-        return;
-    }
+    // Light is the default look; dark applies only when chosen, or when
+    // "system" is chosen and the operating system prefers dark.
     document.documentElement.dataset.theme = theme;
 }
 function setOpen(panel, overlay, isOpen) {
@@ -32,25 +33,51 @@ function button(label, className) {
     element.textContent = label;
     return element;
 }
-function renderSegmented(values, active, className, onSelect) {
+function renderSegmented(values, active, groupLabel, onSelect) {
     const row = document.createElement("div");
-    row.className = className;
-    for (const value of values) {
-        const segment = button(value, "segment");
+    row.className = "segmented";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", groupLabel);
+    for (const [value, label] of values) {
+        const segment = button(label, "segment");
         segment.setAttribute("aria-pressed", String(value === active));
         segment.addEventListener("click", () => onSelect(value));
         row.appendChild(segment);
     }
     return row;
 }
-function section(title) {
+function section(title, description) {
     const wrapper = document.createElement("section");
     wrapper.className = "settings-section";
     const heading = document.createElement("h2");
     heading.className = "settings-section__title";
     heading.textContent = title;
     wrapper.appendChild(heading);
+    if (description !== undefined) {
+        const text = document.createElement("p");
+        text.className = "settings-section__description";
+        text.textContent = description;
+        wrapper.appendChild(text);
+    }
     return wrapper;
+}
+function setting(label, control) {
+    const row = document.createElement("div");
+    row.className = "settings-row";
+    const caption = document.createElement("span");
+    caption.className = "settings-row__label";
+    caption.textContent = label;
+    row.append(caption, control);
+    return row;
+}
+function externalLink(text, href) {
+    const link = document.createElement("a");
+    link.className = "text-link";
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    link.textContent = text;
+    return link;
 }
 export function applySettings(settings) {
     applyTheme(settings.theme);
@@ -65,6 +92,11 @@ export function initSettingsPanel(options) {
         render(current);
     }
     function render(settings) {
+        // Re-rendering replaces the controls; put focus back on the same one.
+        const active = document.activeElement;
+        const focusedKey = active instanceof HTMLElement && options.panel.contains(active)
+            ? `${active.closest("[aria-label]")?.getAttribute("aria-label") ?? ""}|${active.getAttribute("aria-label") ?? active.textContent ?? ""}`
+            : null;
         options.panel.textContent = "";
         options.panel.setAttribute("role", "dialog");
         options.panel.setAttribute("aria-modal", "true");
@@ -78,11 +110,23 @@ export function initSettingsPanel(options) {
         close.setAttribute("aria-label", "Close settings");
         close.addEventListener("click", () => closePanel());
         header.append(title, close);
-        const units = section("Units");
-        units.appendChild(renderSegmented(["metric", "imperial"], settings.units, "segmented", (unitsValue) => {
-            update({ ...current, units: unitsValue });
-        }));
-        const radius = section("Default search radius");
+        const body = document.createElement("div");
+        body.className = "settings-panel__body";
+        const appearance = section("Appearance");
+        appearance.appendChild(setting("Theme", renderSegmented([
+            ["light", "Light"],
+            ["dark", "Dark"],
+            ["system", "System"],
+        ], settings.theme, "Theme", (theme) => update({ ...current, theme }))));
+        const unitsAndTime = section("Units and time", "Light windows are shown in the destination's time zone, with your device's time alongside when they differ.");
+        unitsAndTime.append(setting("Distance", renderSegmented([
+            ["metric", "Metric"],
+            ["imperial", "Imperial"],
+        ], settings.units, "Distance units", (units) => update({ ...current, units }))), setting("Clock", renderSegmented([
+            ["12h", "12h"],
+            ["24h", "24h"],
+        ], settings.timeFormat, "Clock format", (timeFormat) => update({ ...current, timeFormat }))));
+        const search = section("Search preferences", "Defaults for new scouts. Each scout can change them under Advanced options.");
         const radiusRow = document.createElement("div");
         radiusRow.className = "range-row";
         const range = document.createElement("input");
@@ -97,14 +141,17 @@ export function initSettingsPanel(options) {
         radiusValue.className = "data";
         radiusValue.textContent = `${range.value} ${unit}`;
         range.addEventListener("input", () => {
-            const radiusMiles = radiusToMiles(Number(range.value), current.units);
-            update({ ...current, radiusMiles });
+            radiusValue.textContent = `${range.value} ${unit}`;
+        });
+        range.addEventListener("change", () => {
+            update({ ...current, radiusMiles: radiusToMiles(Number(range.value), current.units) });
         });
         radiusRow.append(range, radiusValue);
-        radius.appendChild(radiusRow);
-        const activities = section("Preferred activity types");
+        search.appendChild(setting("Search radius", radiusRow));
         const chips = document.createElement("div");
         chips.className = "chip-grid";
+        chips.setAttribute("role", "group");
+        chips.setAttribute("aria-label", "Activity types to list first");
         for (const activity of ACTIVITY_TYPES) {
             const chip = button(activity, "chip");
             chip.setAttribute("aria-pressed", String(settings.activityTypes.includes(activity)));
@@ -117,22 +164,48 @@ export function initSettingsPanel(options) {
             });
             chips.appendChild(chip);
         }
-        activities.appendChild(chips);
-        const time = section("Time format");
-        time.appendChild(renderSegmented(["12h", "24h"], settings.timeFormat, "segmented", (timeFormat) => {
-            update({ ...current, timeFormat });
-        }));
-        const theme = section("Theme");
-        theme.appendChild(renderSegmented(["system", "dark", "light"], settings.theme, "segmented segmented--three", (themeValue) => {
-            update({ ...current, theme: themeValue });
-        }));
-        options.panel.append(header, units, radius, activities, time, theme);
+        search.appendChild(setting("List these activity types first", chips));
+        const data = section("Saved data and privacy", "Scouts, notes and settings are stored only in this browser. Running a scout sends the search point, activity and radius to Scout's server. Share links include the results, never your notes.");
+        const count = options.sessionCount();
+        const countText = document.createElement("p");
+        countText.className = "settings-row__label";
+        countText.textContent =
+            count === 1 ? "1 saved scout on this device." : `${count} saved scouts on this device.`;
+        const clear = button("Delete saved scouts", "button button--danger");
+        clear.disabled = count === 0;
+        clear.addEventListener("click", () => {
+            if (!window.confirm("Delete every saved scout and its notes from this browser? This cannot be undone."))
+                return;
+            options.onClearSessions();
+            render(current);
+        });
+        const dataRow = document.createElement("div");
+        dataRow.className = "settings-row";
+        dataRow.append(countText, clear);
+        data.appendChild(dataRow);
+        const about = section("About and feedback", "Scout is an open-source personal project. Recommendations come from OpenStreetMap, Open-Meteo and Scout's own scoring; verify access and conditions locally.");
+        const links = document.createElement("p");
+        links.className = "settings-links";
+        links.append(externalLink("Report a problem", BUG_REPORT_URL), externalLink("Suggest an improvement", IDEA_URL), externalLink("Source code (MIT)", REPOSITORY_URL));
+        const feedbackNote = document.createElement("p");
+        feedbackNote.className = "settings-section__description";
+        feedbackNote.textContent =
+            "Feedback opens a GitHub issue. Please leave out exact home locations and anything personal.";
+        about.append(links, feedbackNote);
+        body.append(appearance, unitsAndTime, search, data, about);
+        options.panel.append(header, body);
+        if (focusedKey !== null) {
+            const again = Array.from(options.panel.querySelectorAll("button, input")).find((element) => `${element.closest("[aria-label]")?.getAttribute("aria-label") ?? ""}|${element.getAttribute("aria-label") ?? element.textContent ?? ""}` ===
+                focusedKey);
+            again?.focus();
+        }
     }
     function openPanel() {
         returnFocus =
             document.activeElement instanceof HTMLElement
                 ? document.activeElement
                 : options.openButton;
+        render(current);
         setOpen(options.panel, options.overlay, true);
         options.panel
             .querySelector("[aria-label='Close settings']")

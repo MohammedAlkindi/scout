@@ -1,15 +1,17 @@
+import { activityForIntent } from "./activities.js";
 import { fetchRecommendation } from "./api.js";
+import { shortPlaceName } from "./destinations.js";
 import { clearShareParamFromUrl, readSharedRecommendationFromUrl, } from "./share.js";
 import { applySettings, initSettingsPanel } from "./settings.js";
 import { createSession, createDemoSession, DEMO_SESSION_NAME, deleteSession, duplicateSession, loadSessions, loadSettings, saveSettings, saveSessions, upsertSession, } from "./storage.js";
 import { placeKey, readFieldPlan, renderFieldPlan } from "./views/fieldPlan.js";
-import { renderIntentInput } from "./views/intentInput.js";
-import { renderLocationGrant } from "./views/locationGrant.js";
 import { buildStaleNotice, renderResults } from "./views/results.js";
+import { renderSearch } from "./views/search.js";
 const LOCATION_PENDING_LABEL = "Location pending";
+/** Show the saved-scout filter only once the list is long enough to need it. */
+const SESSION_SEARCH_THRESHOLD = 6;
 const STEPS = [
-    { id: "location", label: "Location" },
-    { id: "brief", label: "Brief" },
+    { id: "search", label: "Search" },
     { id: "shortlist", label: "Shortlist" },
     { id: "plan", label: "Plan" },
 ];
@@ -44,8 +46,6 @@ function formatSessionTime(iso) {
     return new Intl.DateTimeFormat(undefined, {
         month: "short",
         day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
     }).format(new Date(iso));
 }
 function activeSession(state) {
@@ -73,12 +73,6 @@ function ensureDemoSession(sessions) {
     }
     return [...sessions, createDemoSession()];
 }
-function defaultSessionName(location, intent) {
-    if (intent.trim()) {
-        return intent.trim().slice(0, 42);
-    }
-    return location.label;
-}
 function updateSession(state, session) {
     state.sessions = upsertSession(session);
     state.activeSessionId = session.id;
@@ -95,6 +89,25 @@ function openDemoSession(state) {
     state.activeSessionId = demo.id;
     saveSessions(state.sessions);
 }
+/** Distinct places from real saved scouts, newest first, for the search form. */
+function recentLocations(state) {
+    const seen = new Set();
+    const recent = [];
+    for (const session of state.sessions) {
+        if (isDemoSession(session) || !sessionHasLocation(session))
+            continue;
+        if (session.location.label === "Shared location")
+            continue;
+        const key = session.location.label.toLowerCase();
+        if (seen.has(key))
+            continue;
+        seen.add(key);
+        recent.push(session.location);
+        if (recent.length === 4)
+            break;
+    }
+    return recent;
+}
 function chosenPlace(session) {
     const key = session.fieldPlan?.placeKey;
     if (!key || session.results === null)
@@ -103,10 +116,8 @@ function chosenPlace(session) {
 }
 function stepAvailable(session, step) {
     switch (step) {
-        case "location":
+        case "search":
             return true;
-        case "brief":
-            return sessionHasLocation(session);
         case "shortlist":
             return session.results !== null;
         case "plan":
@@ -118,9 +129,7 @@ function furthestStep(session) {
         return "plan";
     if (session.results !== null)
         return "shortlist";
-    if (sessionHasLocation(session))
-        return "brief";
-    return "location";
+    return "search";
 }
 function currentStep(state, session) {
     if (state.step !== null && stepAvailable(session, state.step)) {
@@ -135,6 +144,7 @@ function goTo(state, step) {
 function renderSteps(elements, state, session, renderApp) {
     const current = currentStep(state, session);
     elements.steps.textContent = "";
+    elements.steps.hidden = session.results === null;
     for (const step of STEPS) {
         const button = document.createElement("button");
         button.type = "button";
@@ -180,7 +190,7 @@ function dotsIcon() {
     return svg;
 }
 function closeSessionMenus(except) {
-    for (const popover of Array.from(document.querySelectorAll(".menu-popover"))) {
+    for (const popover of Array.from(document.querySelectorAll(".session-menu .menu-popover"))) {
         if (popover !== except)
             popover.hidden = true;
     }
@@ -190,96 +200,124 @@ function closeSessionMenus(except) {
         }
     }
 }
+function sessionRow(session, state, renderApp) {
+    const row = document.createElement("div");
+    const isActive = session.id === state.activeSessionId;
+    row.className = `session-button${isActive ? " session-button--active" : ""}`;
+    const selector = document.createElement("button");
+    selector.className = "session-button__select";
+    selector.type = "button";
+    selector.addEventListener("click", () => {
+        state.activeSessionId = session.id;
+        goTo(state, null);
+        closeNavigation();
+        renderApp();
+    });
+    if (isActive) {
+        selector.setAttribute("aria-current", "true");
+    }
+    const title = document.createElement("span");
+    title.className = "session-button__title";
+    title.textContent = session.name;
+    const meta = document.createElement("span");
+    meta.className = "session-button__meta";
+    meta.textContent = isDemoSession(session)
+        ? "Example · bundled data"
+        : `${shortPlaceName(session.location.label)} · ${formatSessionTime(session.createdAt)}`;
+    selector.append(title, meta);
+    const menu = document.createElement("span");
+    menu.className = "session-menu";
+    const trigger = document.createElement("button");
+    trigger.className = "icon-button session-menu__trigger";
+    trigger.type = "button";
+    trigger.appendChild(dotsIcon());
+    trigger.setAttribute("aria-label", `Session actions for ${session.name}`);
+    trigger.setAttribute("aria-haspopup", "menu");
+    trigger.setAttribute("aria-expanded", "false");
+    const popover = document.createElement("span");
+    popover.className = "menu-popover";
+    popover.setAttribute("role", "menu");
+    popover.hidden = true;
+    trigger.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const open = popover.hidden;
+        closeSessionMenus(popover);
+        popover.hidden = !open;
+        trigger.setAttribute("aria-expanded", String(open));
+    });
+    popover.append(createMenuButton("Rename", () => {
+        const nextName = window.prompt("Rename this scout", session.name);
+        if (nextName !== null && nextName.trim()) {
+            updateSession(state, { ...session, name: nextName.trim() });
+            renderApp();
+        }
+    }), createMenuButton("Duplicate", () => {
+        const duplicate = duplicateSession(session);
+        state.sessions = [duplicate, ...state.sessions];
+        saveSessions(state.sessions);
+        state.activeSessionId = duplicate.id;
+        goTo(state, null);
+        renderApp();
+    }), createMenuButton("Delete", () => {
+        if (!window.confirm(`Delete “${session.name}” from this device?`))
+            return;
+        state.sessions = deleteSession(session.id);
+        if (state.sessions.length === 0) {
+            const fresh = createSession();
+            state.sessions = [fresh];
+            saveSessions(state.sessions);
+        }
+        state.activeSessionId = state.sessions[0]?.id ?? createSession().id;
+        goTo(state, null);
+        renderApp();
+    }));
+    for (const item of Array.from(popover.children)) {
+        item.setAttribute("role", "menuitem");
+    }
+    menu.append(trigger, popover);
+    row.append(selector, menu);
+    return row;
+}
+function groupHeading(text) {
+    const heading = document.createElement("h2");
+    heading.className = "sidebar__group";
+    heading.textContent = text;
+    return heading;
+}
 function renderSidebar(elements, state, renderApp) {
     elements.sessionList.textContent = "";
+    const saved = state.sessions.filter((session) => !isUntouchedDraft(session) && !isDemoSession(session));
+    const examples = state.sessions.filter(isDemoSession);
+    const showSearch = saved.length >= SESSION_SEARCH_THRESHOLD;
+    elements.sessionSearch.hidden = !showSearch;
+    if (!showSearch && state.sessionQuery !== "") {
+        state.sessionQuery = "";
+        elements.sessionSearch.value = "";
+    }
     const query = state.sessionQuery.trim().toLowerCase();
-    const sessions = query
-        ? state.sessions.filter((session) => [session.name, session.location.label, session.intent]
+    const matches = query
+        ? saved.filter((session) => [session.name, session.location.label, session.intent]
             .join(" ")
             .toLowerCase()
             .includes(query))
-        : state.sessions;
-    for (const session of sessions) {
-        const row = document.createElement("div");
-        row.className = `session-button${session.id === state.activeSessionId ? " session-button--active" : ""}`;
-        const activate = () => {
-            state.activeSessionId = session.id;
-            goTo(state, null);
-            closeNavigation();
-            renderApp();
-        };
-        const selector = document.createElement("button");
-        selector.className = "session-button__select";
-        selector.type = "button";
-        selector.addEventListener("click", activate);
-        if (session.id === state.activeSessionId) {
-            selector.setAttribute("aria-current", "true");
-        }
-        const title = document.createElement("span");
-        title.className = "session-button__title";
-        title.textContent = session.name;
-        const meta = document.createElement("span");
-        meta.className = "session-button__meta";
-        meta.textContent = `${session.location.label}, ${formatSessionTime(session.createdAt)}`;
-        selector.append(title, meta);
-        const menu = document.createElement("span");
-        menu.className = "session-menu";
-        const trigger = document.createElement("button");
-        trigger.className = "icon-button session-menu__trigger";
-        trigger.type = "button";
-        trigger.appendChild(dotsIcon());
-        trigger.setAttribute("aria-label", `Session actions for ${session.name}`);
-        trigger.setAttribute("aria-haspopup", "menu");
-        trigger.setAttribute("aria-expanded", "false");
-        const popover = document.createElement("span");
-        popover.className = "menu-popover";
-        popover.setAttribute("role", "menu");
-        popover.hidden = true;
-        trigger.addEventListener("click", (event) => {
-            event.stopPropagation();
-            const open = popover.hidden;
-            closeSessionMenus(popover);
-            popover.hidden = !open;
-            trigger.setAttribute("aria-expanded", String(open));
-        });
-        popover.append(createMenuButton("Rename", () => {
-            const nextName = window.prompt("Rename this scout", session.name);
-            if (nextName !== null && nextName.trim()) {
-                updateSession(state, { ...session, name: nextName.trim() });
-                renderApp();
-            }
-        }), createMenuButton("Duplicate", () => {
-            const duplicate = duplicateSession(session);
-            state.sessions = [duplicate, ...state.sessions];
-            saveSessions(state.sessions);
-            state.activeSessionId = duplicate.id;
-            goTo(state, null);
-            renderApp();
-        }), createMenuButton("Delete", () => {
-            if (!window.confirm(`Delete “${session.name}” from this device?`))
-                return;
-            state.sessions = deleteSession(session.id);
-            if (state.sessions.length === 0) {
-                const fresh = createSession();
-                state.sessions = [fresh];
-                saveSessions(state.sessions);
-            }
-            state.activeSessionId = state.sessions[0]?.id ?? createSession().id;
-            goTo(state, null);
-            renderApp();
-        }));
-        for (const item of Array.from(popover.children)) {
-            item.setAttribute("role", "menuitem");
-        }
-        menu.append(trigger, popover);
-        row.append(selector, menu);
-        elements.sessionList.appendChild(row);
+        : saved;
+    elements.sessionList.appendChild(groupHeading("Your scouts"));
+    for (const session of matches) {
+        elements.sessionList.appendChild(sessionRow(session, state, renderApp));
     }
-    if (sessions.length === 0) {
+    if (matches.length === 0) {
         const empty = document.createElement("p");
         empty.className = "session-empty";
-        empty.textContent = "No sessions match this search.";
+        empty.textContent = query
+            ? "No scouts match this search."
+            : "Scouts you run are saved here, on this device.";
         elements.sessionList.appendChild(empty);
+    }
+    if (examples.length > 0 && !query) {
+        elements.sessionList.appendChild(groupHeading("Example"));
+        for (const session of examples) {
+            elements.sessionList.appendChild(sessionRow(session, state, renderApp));
+        }
     }
 }
 function planPlace(state, item, renderApp) {
@@ -303,15 +341,15 @@ function planPlace(state, item, renderApp) {
     goTo(state, "plan");
     renderApp();
 }
-function renderPlanView(wrapper, state, session, item, response, onRefresh) {
+function renderPlanView(wrapper, state, session, item, response, onRefresh, onBack) {
     const stale = buildStaleNotice(response, onRefresh);
-    if (stale !== null)
-        wrapper.appendChild(stale);
     const section = document.createElement("section");
     renderFieldPlan(section, item, response, state.settings, readFieldPlan(session.fieldPlan), (next) => {
         const current = activeSession(state);
         updateSession(state, { ...current, fieldPlan: next });
-    });
+    }, onBack);
+    if (stale !== null)
+        wrapper.appendChild(stale);
     wrapper.appendChild(section);
     if (state.planSaveFailed) {
         const status = section.querySelector("[role=status]");
@@ -321,82 +359,55 @@ function renderPlanView(wrapper, state, session, item, response, onRefresh) {
         }
     }
 }
+function sessionTitle(session) {
+    return isUntouchedDraft(session) ? "New scout" : session.name;
+}
 function renderActiveSession(elements, state, renderApp) {
     const session = activeSession(state);
     const step = currentStep(state, session);
-    elements.activeTitle.textContent = session.name;
+    elements.activeTitle.textContent = sessionTitle(session);
     renderSteps(elements, state, session, renderApp);
     elements.mainContent.textContent = "";
     const wrapper = document.createElement("div");
     wrapper.className = `view view--${step}`;
     elements.mainContent.appendChild(wrapper);
     const onRefresh = () => {
-        goTo(state, "brief");
+        goTo(state, "search");
         renderApp();
         elements.mainContent
-            .querySelector(".composer")
+            .querySelector(".scout-form")
             ?.requestSubmit();
     };
-    if (step === "location") {
-        renderLocationGrant(wrapper, {
-            onGranted: (location) => {
-                const nextLocation = {
-                    lat: location.latitude,
-                    lng: location.longitude,
-                    label: location.label ??
-                        `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`,
-                };
-                const current = activeSession(state);
-                const moved = !sessionHasLocation(current) ||
-                    current.location.lat !== nextLocation.lat ||
-                    current.location.lng !== nextLocation.lng;
-                updateSession(state, {
-                    ...current,
-                    location: nextLocation,
-                    name: defaultSessionName(nextLocation, current.intent),
-                    results: moved ? null : current.results,
-                    fieldPlan: moved ? undefined : current.fieldPlan,
-                });
-                goTo(state, "brief");
-                renderApp();
-            },
-        });
-    }
-    else if (step === "brief" || session.results === null) {
-        renderIntentInput(wrapper, session, state.settings, {
-            onSubmit: async (intent, shotType, radiusMiles, travelStyle, activityLabel) => {
+    if (step === "search" || session.results === null) {
+        renderSearch(wrapper, session, state.settings, recentLocations(state), {
+            onSubmit: async ({ location, activity, radiusMiles, travelStyle }) => {
                 const request = {
-                    latitude: session.location.lat,
-                    longitude: session.location.lng,
-                    intent,
+                    latitude: location.lat,
+                    longitude: location.lng,
+                    intent: activity.intent,
                     radius_miles: radiusMiles,
                     travel_style: travelStyle,
+                    shot_type: activity.shotType,
                 };
-                if (shotType !== undefined) {
-                    request.shot_type = shotType;
-                }
                 const response = await fetchRecommendation(request);
                 const current = state.sessions.find((candidate) => candidate.id === session.id) ??
                     session;
                 const nextSession = {
                     ...current,
-                    intent,
+                    location,
+                    intent: activity.intent,
                     results: response,
                     searchRadiusMiles: radiusMiles,
                     travelStyle,
                     fieldPlan: current.fieldPlan
                         ? { ...current.fieldPlan, placeKey: "", checks: [] }
                         : undefined,
-                    name: activityLabel,
+                    name: `${activity.label} · ${shortPlaceName(location.label)}`,
                 };
                 state.sessions = upsertSession(nextSession);
                 if (state.activeSessionId !== session.id)
                     return;
                 goTo(state, "shortlist");
-                renderApp();
-            },
-            onChangeLocation: () => {
-                goTo(state, "location");
                 renderApp();
             },
             onUseDemo: () => {
@@ -410,6 +421,13 @@ function renderActiveSession(elements, state, renderApp) {
         renderResults(wrapper, session.results, state.settings, session.fieldPlan?.placeKey ?? "", {
             onPlan: (item) => planPlace(state, item, renderApp),
             onRefresh,
+            onEditSearch: () => {
+                goTo(state, "search");
+                renderApp();
+            },
+        }, {
+            destination: session.location.label,
+            activity: activityForIntent(session.intent)?.label ?? null,
         });
     }
     else {
@@ -419,17 +437,38 @@ function renderActiveSession(elements, state, renderApp) {
             renderApp();
             return;
         }
-        renderPlanView(wrapper, state, session, item, session.results, onRefresh);
+        renderPlanView(wrapper, state, session, item, session.results, onRefresh, () => {
+            goTo(state, "shortlist");
+            renderApp();
+        });
     }
     if (state.focusHeading) {
         state.focusHeading = false;
         elements.mainContent.scrollTop = 0;
+        window.scrollTo({ top: 0 });
         wrapper.querySelector("h1")?.focus({ preventScroll: true });
+    }
+}
+const ACTIVE_SESSION_KEY = "scout:active-session";
+function readActiveSessionId() {
+    try {
+        return sessionStorage.getItem(ACTIVE_SESSION_KEY);
+    }
+    catch {
+        return null;
+    }
+}
+function rememberActiveSessionId(id) {
+    try {
+        sessionStorage.setItem(ACTIVE_SESSION_KEY, id);
+    }
+    catch {
+        // Storage blocked: a reload opens the search form instead.
     }
 }
 function sharedSessionFromResponse(response) {
     const name = response.intent.trim()
-        ? `Shared: ${response.intent.trim().slice(0, 36)}`
+        ? `Shared: ${activityForIntent(response.intent)?.label ?? response.intent.trim().slice(0, 36)}`
         : "Shared scout";
     return {
         id: crypto.randomUUID(),
@@ -448,15 +487,18 @@ function main() {
     const elements = getElements();
     const sharedResponse = readSharedRecommendationFromUrl();
     const sessions = loadSessions();
-    const firstSession = sessions[0] ?? createSession();
+    // A new visit opens on the search form; a reload in the same tab returns
+    // to the scout that was open. Saved scouts stay one click away either way.
+    const resumed = readActiveSessionId();
+    const firstSession = sessions.find((session) => session.id === resumed) ??
+        sessions.find(isUntouchedDraft) ??
+        createSession();
+    const withFirst = sessions.includes(firstSession) ? sessions : [firstSession, ...sessions];
     const sessionsWithShare = sharedResponse === null
-        ? sessions.length === 0
-            ? [firstSession]
-            : sessions
-        : [sharedSessionFromResponse(sharedResponse), ...sessions];
+        ? withFirst
+        : [sharedSessionFromResponse(sharedResponse), ...withFirst];
     const initialSessions = ensureDemoSession(sessionsWithShare);
     if (sharedResponse !== null ||
-        sessions.length === 0 ||
         initialSessions.length !== sessions.length) {
         saveSessions(initialSessions);
     }
@@ -477,6 +519,7 @@ function main() {
     const renderApp = () => {
         renderSidebar(elements, state, renderApp);
         renderActiveSession(elements, state, renderApp);
+        rememberActiveSessionId(state.activeSessionId);
     };
     elements.newSession.addEventListener("click", () => {
         const existingDraft = state.sessions.find(isUntouchedDraft);
@@ -492,6 +535,7 @@ function main() {
         goTo(state, null);
         closeNavigation();
         renderApp();
+        elements.mainContent.querySelector("#destination")?.focus();
     });
     const mobileNav = requireElement("mobile-nav", HTMLDialogElement);
     const navMedia = window.matchMedia("(max-width: 760px)");
@@ -530,6 +574,15 @@ function main() {
         overlay: elements.settingsOverlay,
         openButton: elements.settingsOpen,
         settings: state.settings,
+        sessionCount: () => state.sessions.filter((session) => !isUntouchedDraft(session) && !isDemoSession(session)).length,
+        onClearSessions: () => {
+            const fresh = createSession();
+            state.sessions = ensureDemoSession([fresh]);
+            saveSessions(state.sessions);
+            state.activeSessionId = fresh.id;
+            goTo(state, null);
+            renderApp();
+        },
         onChange: (settings) => {
             state.settings = settings;
             saveSettings(settings);

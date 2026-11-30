@@ -34,3 +34,16 @@ def test_pwa_manifest_and_service_worker():
     sw_text = sw.read_text("utf8")
     assert "addEventListener('fetch'" in sw_text
     assert "addEventListener('install'" in sw_text
+
+
+def test_service_worker_precaches_exactly_the_built_modules():
+    """A module missing from the precache list breaks the offline field plan."""
+    import re
+
+    sw_text = Path("public/sw.js").read_text("utf8")
+    listed = set(re.findall(r"'(/assets/[^']+\.js)'", sw_text))
+    source = {
+        "/assets/" + path.relative_to("src").with_suffix(".js").as_posix()
+        for path in Path("src").rglob("*.ts")
+    }
+    assert listed == source
