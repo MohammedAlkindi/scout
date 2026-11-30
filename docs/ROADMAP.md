@@ -1,39 +1,50 @@
 # Roadmap
 
-Scout is a prototype deployed on Vercel. The next work focuses on trust,
-polish, and repeatability.
+Scout is a free, open-source personal project. The goal for now is a
+photography planning flow that a first-time visitor can complete without
+help, then to learn from a small group of real photographers. Features are
+added when real use shows a need, not in advance.
 
-## Now
+## Shipped (30 Nov 2026)
 
-- Keep the map-first recommendation view stable across desktop and mobile.
-- Run deployment smoke checks after production deploys.
-- Keep the bundled Muscat demo flow healthy as the guaranteed walkthrough path.
-- Treat structured recovery panels, trust badges, and report export as part of
-  the public demo surface.
-- Keep read-only share links and diagnostics healthy as part of the product
-  surface.
+- Search-first flow: destination and activity search, Advanced options for
+  radius, priority and coordinates.
+- Destination-local light windows and a fix for windows that had already
+  ended.
+- Photo-led shortlist and place detail with honest missing-data states.
+- Grouped settings with local data deletion; light default, dark optional.
+- Contributor, security and agent documentation.
 
 ## Next
 
-- Add provider abstraction for optional richer place imagery.
-- Add snapshot-style visual regression screenshots for the main result page.
-- Expand E2E coverage for conditions and deeper preference workflows.
-- Export privacy-safe telemetry to a durable hosted sink.
-- Add a full accessibility audit and automated checks beyond the current
-  keyboard-focused regressions.
+- **Place photos.** Measured on 30 Nov 2026: 0 of 36 live recommendations
+  across six cities had a photo or opening hours, because the default Photon
+  provider does not return those map tags. Options to evaluate, keyless
+  first: look up the shortlisted places' own OpenStreetMap tags
+  (`wikimedia_commons`, `image`, `wikidata`, `opening_hours`), then
+  Wikidata images. Verify licence, attribution and match quality before
+  showing any photo.
+- **First testers.** Five to ten local photographers planning a real shoot,
+  observed without coaching. Record completion, time to first results and
+  points of confusion.
+- **Feedback without GitHub.** Today feedback opens a GitHub issue. A route
+  for people without GitHub accounts needs a privacy-minimal place to store
+  it.
+- **Metric weather text.** Conditions text still uses mph and miles.
+- Production smoke checks after each deploy (see DEPLOYMENT.md).
 
-## Later
+## Later, only with evidence
 
-- Account-backed saved scouts.
-- Team/shared scout boards.
-- User feedback loop for recommendation quality.
-- More activity and destination presets beyond the initial curated anchors.
-- Optional paid provider integrations for maps, places, imagery, or traffic.
+- Accounts and cross-device sync, if testers need them.
+- A separate Explore mode for non-photography places (food, landmarks),
+  kept apart from photography scoring, if testers ask for it.
+- Paid place, photo or map providers, after measuring coverage and cost per
+  successful scout.
+- A custom domain, once a returning group of users exists.
 
-## Product Principles
+## Principles
 
-- Recommendations should explain themselves.
-- Public data uncertainty should be visible to the user.
-- The app should feel like a field tool, not a generic AI chat wrapper.
-- The default version should run without API keys.
-- The UI should make the best next action obvious.
+- Recommendations explain themselves; uncertainty stays visible.
+- A score is a fit score, never a rating or probability.
+- The default version runs without API keys.
+- One obvious next action on every screen.

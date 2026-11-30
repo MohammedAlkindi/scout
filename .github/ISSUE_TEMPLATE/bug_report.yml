@@ -1,0 +1,51 @@
+name: Report a problem
+description: Something in Scout is broken, wrong or confusing.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out your home address, exact private coordinates, and anything personal.
+        Security problems go to https://github.com/MohammedAlkindi/scout/security/advisories/new instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The destination and activity you used help most. A public city name is enough.
+      placeholder: |
+        1. Search "Jakarta" and pick "Quiet portrait"
+        2. Select Find photography spots
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - Desktop
+        - Phone
+        - Tablet
+    validations:
+      required: false
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 131, Safari 18...
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Crop out anything personal.
+    validations:
+      required: false

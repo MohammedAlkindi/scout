@@ -1,0 +1,43 @@
+# Changelog
+
+User-visible changes to Scout. Dates are when the change reached `main`.
+
+## 2026-11-30
+
+### Changed
+
+- New search-first layout. The first screen is one form: where you are
+  shooting, what you are shooting, and "Find photography spots". City cards,
+  the activity grid and coordinate fields are gone from the default view;
+  radius, priority and exact coordinates are under Advanced options.
+- Destination search now combines the built-in places with live
+  OpenStreetMap results, labels each result (city, country, region, place),
+  drops duplicates such as repeated transit stops, and warns when a whole
+  country or region is picked.
+- Shortlist cards lead with a photo slot, the Scout match score (labelled as
+  a fit score, not a rating), the light window and a short reason. Report
+  copy and download moved into a More menu.
+- Place detail shows the photo, mapped opening hours (marked unverified) and
+  what to verify, with Get directions as the main action.
+- Settings are grouped into Appearance, Units and time, Search preferences,
+  Saved data and privacy, and About and feedback.
+- Black-and-white visual design. Light is the default; Dark and System are
+  available in Settings.
+
+### Fixed
+
+- Light windows are shown in the destination's local time, with your
+  device's time alongside when they differ. Previously they used the
+  browser's time zone.
+- Scout no longer recommends a light window that has already ended. This
+  happened for places east of UTC between local sunrise and midnight UTC
+  (for example Jakarta in the morning).
+- Metric settings now show and accept the search radius in kilometres.
+- The offline cache no longer stores live API responses.
+
+### Added
+
+- `timezone` on recommendation responses and `opening_hours` on each
+  recommendation (both optional; existing clients are unaffected).
+- Report a problem and Suggest an improvement links (GitHub issues).
+- Contributor guide, security policy, issue and pull request templates.

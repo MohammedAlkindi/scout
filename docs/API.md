@@ -76,6 +76,50 @@ Response shape:
 }
 ```
 
+## `GET /api/destinations`
+
+Searches OpenStreetMap (through Photon) for a place to scout from. The web app
+merges these results with its curated anchors.
+
+Query parameters:
+
+| Name | Type | Notes |
+| --- | --- | --- |
+| `q` | string | Required, 2 to 120 characters. |
+
+Example:
+
+```bash
+curl "http://127.0.0.1:8420/api/destinations?q=San%20Diego"
+```
+
+Response: up to 6 places, settlements and areas before landmarks. Transit
+platforms and stops are skipped, and exact duplicates (same name, region and
+kind) are removed.
+
+```json
+[
+  {
+    "name": "San Diego",
+    "region": "California, United States",
+    "latitude": 32.7157062,
+    "longitude": -117.1638284,
+    "kind": "City",
+    "description": "OpenStreetMap search result",
+    "tags": [],
+    "featured": false
+  }
+]
+```
+
+`kind` is one of `City`, `Country`, `Region`, `County`, `Area`, `Street`,
+`Address` or `Place`. A `Country` or `Region` point is the area's centre, so
+clients should suggest a city for closer results.
+
+Errors: `422` for a missing, short or long `q`; `429` when rate limited; `502`
+with code `upstream_unavailable` when Photon fails. Results are cached per
+query.
+
 ## `GET /api/golden-hour`
 
 Returns sunrise, sunset, solar noon, golden-hour windows, blue-hour windows,
@@ -220,6 +264,8 @@ Response includes:
   not report one. Timestamps stay UTC; the web app uses this field to show
   light windows in the destination's local time.
 - ranked recommendations
+- `opening_hours` per recommendation: the raw OpenStreetMap tag, unverified,
+  or `null` when the map has none (null does not mean always open)
 - best window per recommendation
 - light phase
 - score and score breakdown
@@ -281,9 +327,9 @@ best_overall, free, rainy_day
 ## Notes
 
 - Weather is sourced from Open-Meteo.
-- Places are sourced from OpenStreetMap/Overpass.
+- Places are sourced from OpenStreetMap through Photon (default) or Overpass.
 - Crowd, permit, access, and media fields are inferred from public map tags.
-- Result cards expose trust badges for live, estimated, and fallback signals.
+- The web app labels live, estimated and fallback signals on each result.
 - The browser can create read-only share links by encoding one recommendation
   response into the URL. Shared links hydrate locally and do not require backend
   storage.

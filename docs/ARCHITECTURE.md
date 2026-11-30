@@ -97,10 +97,23 @@ links hydrate into local sessions without a database.
 `src/settings.ts`
 : Preferences panel behavior and theme handling.
 
-`src/views/*`
-: UI rendering for the location, intent, and results screens. The location
-view includes curated city, country, and place anchors so users can scout a
-destination without expanding provider searches over huge radii.
+`src/destinations.ts`, `src/activities.ts`
+: Destination suggestions (a few curated anchors merged with live
+`/api/destinations` results, deduplicated) and the activity catalogue sent to
+the API as `intent` and `shot_type`.
+
+`src/time.ts`, `src/units.ts`
+: Light windows in the destination's IANA time zone (from the response's
+`timezone`) with the device time alongside; radius and distance in the user's
+units, converted to miles only at the API boundary.
+
+`src/views/search.ts`, `src/views/combobox.ts`
+: The search step: destination and activity comboboxes, Advanced options
+(radius, priority, exact coordinates) and the recovery panel.
+
+`src/views/results.ts`, `src/views/place.ts`, `src/views/fieldPlan.ts`
+: The shortlist, shared place pieces (photo slot, score breakdown, report)
+and the place detail with its field plan.
 
 `src/types.ts`
 : Shared TypeScript types mirroring backend response contracts.
@@ -108,19 +121,22 @@ destination without expanding provider searches over huge radii.
 `public/styles.css`
 : Design tokens, layout, states, and responsive behavior.
 
-`public/dist/`
-: TypeScript output. Do not edit this directory manually.
+`public/assets/`
+: TypeScript output, committed because the Vercel build inventories public
+files before the custom build runs. Rebuild it with `npm run build`; do not
+edit it by hand. CI rejects stale output.
 
 ## Request Flow
 
-1. The user chooses an origin from browser location, exact coordinates, or a
-   curated destination anchor.
+1. The user picks a destination (search, device location or exact
+   coordinates) and an activity.
 2. The browser sends a location, intent, radius, and optional shot type to
    `POST /api/recommendation`.
 3. FastAPI validates the request and applies client-IP rate limiting.
-4. Orchestration fetches candidate places from Overpass using an intent-derived
-   tag query.
-5. Orchestration fetches current and hourly weather from Open-Meteo.
+4. Orchestration fetches candidate places from Photon (default) or Overpass
+   (optional) using an intent-derived tag query.
+5. Orchestration fetches current and hourly weather from Open-Meteo, which
+   also resolves the origin's IANA time zone.
 6. Solar windows are computed locally using deterministic math.
 7. Each candidate is scored against each upcoming light window.
 8. The best window per candidate is ranked.
@@ -158,8 +174,11 @@ store.
 Scout deliberately uses keyless public data sources:
 
 - Open-Meteo for weather.
-- OpenStreetMap/Overpass for places.
-- OSM `image` tags and Wikimedia Commons file metadata for place imagery.
+- OpenStreetMap for places, through Photon by default or Overpass when
+  configured.
+- OSM `image` and `wikimedia_commons` tags for place photos. Photon does not
+  return these tags, so with the default provider photos are usually absent
+  (0 of 36 recommendations in a 30 Nov 2026 sample across six cities).
 - OpenStreetMap embeds and links for maps/directions.
 
 This keeps local setup simple and avoids committed credentials. The tradeoff is

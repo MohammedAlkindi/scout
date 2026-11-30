@@ -1,0 +1,25 @@
+name: Suggest an improvement
+description: An idea that would make Scout more useful for planning a shoot.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What were you trying to do?
+      description: The shoot or planning task, and where Scout got in the way or fell short.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: Your idea, or what you use instead today.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Optional. Leave out personal details.
+    validations:
+      required: false

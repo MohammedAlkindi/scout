@@ -217,10 +217,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# docs
+# Personal agent settings stay local; AGENTS.md is shared and tracked.
 .claude
 CLAUDE.md
-AGENTS.md
 
 # Node / TypeScript
 node_modules/
@@ -230,3 +229,4 @@ api/public/
 
 .vercel
 .env*
+!.env.example

@@ -48,7 +48,7 @@ npm run typecheck
 Rules:
 
 - Keep frontend source in `src/`.
-- Do not edit `public/dist/` manually.
+- Do not edit `public/assets/` manually; rebuild it and commit the output.
 - Do not use `any` in TypeScript.
 - Keep response types in `src/types.ts` aligned with `server/schemas.py`.
 - Use CSS variables from `:root` for design tokens.
@@ -78,10 +78,10 @@ Rules:
 
 ## Tests
 
-Python unit tests:
+Python tests:
 
 ```bash
-pytest tests/test_scorer.py tests/test_golden_hour.py tests/test_locations.py tests/test_demo_fallback.py tests/test_observability.py -q
+python -m pytest -q
 ```
 
 Browser regression tests:
@@ -90,59 +90,59 @@ Browser regression tests:
 npm run test:e2e
 ```
 
-Full local verification:
+Full local verification (the same four steps CI runs):
 
 ```bash
+python -m pytest -q
+npm ci
 npm run typecheck
 npm run build
 npm run test:e2e
-pytest tests/test_scorer.py tests/test_golden_hour.py tests/test_locations.py tests/test_demo_fallback.py tests/test_observability.py -q
 ```
+
+On Windows the Playwright config finds `.venv\Scripts\python.exe`
+automatically; use PowerShell or Git Bash for the commands above.
 
 ## Playwright
 
 The Playwright config starts the FastAPI app on `127.0.0.1:8420`. Locally it
-reuses an existing server if one is already running.
+reuses an existing server if one is already running. Service workers are
+blocked in tests so `page.route()` sees every request.
 
-The current E2E coverage checks:
+Recommendation and destination responses are mocked, so these tests cover the
+interface, not provider uptime. They check, among other things:
 
-- repeated New Scout clicks do not create duplicate untouched sessions
-- sidebar search filters saved sessions and shows an empty state
-- city, country, and place destination anchors can start a scout
-- manual location and activity submission renders map-first recommendations
-- result pages expose a read-only share link and imported share links hydrate
-  into local sessions
-- settings changes persist and affect result units/time formatting
-- settings drawer focus returns to the opener after close
-- empty recommendation responses render a useful recovery state
-- result cards expose trust badges and report export controls
-- failed live scouting shows recovery actions and can open the bundled demo
-- the main scouting flow remains usable at a 390px mobile viewport
+- the first screen has one search form and no preset cards or coordinates
+- destination search merges curated and live results without duplicates
+- keyboard selection, validation messages and the recovery panel
+- photo-first cards, the Scout match label, the More menu and share links
+- light windows in destination time across date and DST changes
+- metric radius round trip, theme default and settings persistence
+- field plan persistence, exports and opening hours
+- the 390px mobile layout and dialog focus handling
 
 ## Useful Manual QA
 
 Before sharing a build publicly, check:
 
-- first-load empty state
+- first visit on desktop and phone, light and dark
 - browser geolocation denial path
-- manual coordinate path
-- recommendation result cards
-- map overview and embedded maps
-- trust badges and report export buttons
+- a destination outside the curated list (for example Jakarta) and a city
+  with same-named places (for example San Diego)
+- shortlist cards, map pins, Directions and the More menu
+- place detail, calendar and field brief downloads
 - live-search failure recovery panel
-- mobile sidebar behavior
-- settings panel
-- conditions and preferences sections
-- repeated New Scout clicks
+- settings, including Delete saved scouts
+- keyboard-only use of the search form
 
 ## Git Hygiene
 
-Good commits are one logical change:
+Good commits are one logical change with a Conventional Commit subject:
 
 ```text
-Add map-first recommendation results
-Fix duplicate empty scout sessions
-Document Scout architecture and deployment
+feat(ui): add photo-first recommendation cards
+fix(light): never recommend a light window that has already ended
+docs: document the destinations endpoint
 ```
 
 Avoid committing:
