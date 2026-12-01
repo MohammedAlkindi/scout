@@ -97,3 +97,27 @@ def test_photon_recommendation_reaches_api_with_live_source_not_demo(monkeypatch
     assert data["recommendations"][0]["location_name"] == "Ghubrah Beach Park"
     assert "Photon (Komoot)" in data["source_note"]
     assert "may be missing" in data["source_note"]
+
+
+def _point(name, osm_type, osm_id, lng, lat):
+    return {
+        "properties": {"name": name, "osm_key": "tourism", "osm_value": "viewpoint", "osm_id": osm_id, "osm_type": osm_type},
+        "geometry": {"type": "Point", "coordinates": [lng, lat]},
+    }
+
+
+def test_same_place_mapped_twice_is_listed_once():
+    data = {"features": [
+        # A node and an area for one viewpoint, 30 m apart.
+        _point("De' Gosbaster", "N", 1, 106.8270, -6.1750),
+        _point("De' Gosbaster", "W", 2, 106.8272, -6.1752),
+        # Same name far away is a different place and stays.
+        _point("De' Gosbaster", "N", 3, 106.9000, -6.2500),
+        _point("Monas Park", "W", 4, 106.8273, -6.1754),
+    ]}
+    candidates = locations._photon_candidates(-6.1754, 106.8272, 15, [("tourism", "viewpoint")], data)
+    names = [(candidate.name, candidate.osm_type, candidate.osm_id) for candidate in candidates]
+    assert names.count(("De' Gosbaster", "N", 1)) + names.count(("De' Gosbaster", "W", 2)) == 1
+    assert ("De' Gosbaster", "N", 3) in names
+    assert ("Monas Park", "W", 4) in names
+    assert all(candidate.osm_type in ("N", "W") for candidate in candidates)

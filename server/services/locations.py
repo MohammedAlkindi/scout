@@ -567,7 +567,25 @@ def _photon_candidates(lat: float, lng: float, radius_miles: float, tags: list[t
             candidates.append(replace(candidate, data_source="photon"))
             seen.add(identity)
     candidates.sort(key=lambda candidate: candidate.distance_miles)
-    return candidates
+    return _drop_same_place_duplicates(candidates)
+
+
+# One place is often mapped twice (a node and an area) under the same name.
+_SAME_PLACE_MILES = 0.15
+
+
+def _drop_same_place_duplicates(candidates: list[LocationCandidate]) -> list[LocationCandidate]:
+    kept: list[LocationCandidate] = []
+    for candidate in candidates:
+        name = candidate.name.strip().casefold()
+        if any(
+            other.name.strip().casefold() == name
+            and _haversine_miles(other.latitude, other.longitude, candidate.latitude, candidate.longitude) <= _SAME_PLACE_MILES
+            for other in kept
+        ):
+            continue
+        kept.append(candidate)
+    return kept
 
 
 async def _find_photon_locations(lat: float, lng: float, radius_miles: float, intent: str, limit: int) -> list[LocationCandidate]:

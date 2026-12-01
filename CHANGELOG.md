@@ -2,6 +2,20 @@
 
 User-visible changes to Scout. Dates are when the change reached `main`.
 
+## 2026-11-30 (later)
+
+### Added
+
+- Real place photos. For shortlisted places whose map record links a
+  Wikimedia Commons photo (directly or through Wikidata), cards and the
+  place page show it with the author and licence. Opening hours come from
+  the same record when the map lists them.
+
+### Fixed
+
+- One place mapped twice under the same name (for example as a point and an
+  area) no longer appears twice in a shortlist.
+
 ## 2026-11-30
 
 ### Changed
