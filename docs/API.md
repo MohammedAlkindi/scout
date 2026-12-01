@@ -266,6 +266,10 @@ Response includes:
 - ranked recommendations
 - `opening_hours` per recommendation: the raw OpenStreetMap tag, unverified,
   or `null` when the map has none (null does not mean always open)
+- `image_url`, `image_attribution` and `image_source_url` when the place's
+  own map record links a Wikimedia Commons photo: a sized thumbnail, a credit
+  such as `Jane Doe, CC BY-SA 4.0, Wikimedia Commons`, and the file page with
+  the full licence. Clients must show the credit with the photo.
 - best window per recommendation
 - light phase
 - score and score breakdown

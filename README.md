@@ -39,7 +39,12 @@ assistants can call the same tools.
    No network call is involved.
 3. The [Open-Meteo](https://open-meteo.com) forecast for each window scores
    cloud cover, visibility, wind and rain risk.
-4. Each place and window is scored on light, weather, crowd and access, and
+4. For the few places that make the shortlist, Scout looks up each place's
+   own map record ([Nominatim](https://nominatim.org)) for a linked photo and
+   opening hours, then the photo's author and licence on
+   [Wikimedia Commons](https://commons.wikimedia.org). This runs after
+   ranking and never changes the order.
+5. Each place and window is scored on light, weather, crowd and access, and
    the best window per place is ranked. The weights and formulas are in
    [docs/SCORING.md](docs/SCORING.md).
 
@@ -48,11 +53,13 @@ is one click away.
 
 ### Limitations
 
-- **Photos and opening hours are often missing.** Scout shows only photos
-  and hours that OpenStreetMap lists for a place, and the default Photon
-  provider does not return those tags. On 30 Nov 2026, 0 of 36 live
-  recommendations across six cities had either. Missing data is labelled,
-  never filled in.
+- **Photos and opening hours are often missing.** Scout only shows a photo
+  that the place's own OpenStreetMap record links to (directly, or through
+  its Wikidata entry), with the author and licence from Wikimedia Commons,
+  and only hours the map lists. Landmarks usually have them; small parks,
+  viewpoints and streets usually do not. On 30 Nov 2026, 5 of 36 live
+  recommendations across six cities had a photo and 1 had hours. Missing
+  data is labelled, never filled in.
 - **Crowd and access are estimates** from public map tags, not live counts.
 - **Coverage follows OpenStreetMap.** Sparsely mapped areas return fewer or
   less relevant places.

@@ -68,6 +68,18 @@ WEATHER_RATE_LIMIT_PER_SECONDS = _env_float("SCOUT_WEATHER_RATE_LIMIT_PER_SECOND
 LOCATIONS_RATE_LIMIT_MAX_CALLS = _env_int("SCOUT_LOCATIONS_RATE_LIMIT_MAX_CALLS", 10)
 LOCATIONS_RATE_LIMIT_PER_SECONDS = _env_float("SCOUT_LOCATIONS_RATE_LIMIT_PER_SECONDS", 60.0)
 
+# Photos and opening hours for shortlisted places: their OSM tags via
+# Nominatim lookup, then Wikidata and Wikimedia Commons. Keyless; see
+# place_media.py.
+PLACE_MEDIA_ENABLED = os.environ.get("SCOUT_PLACE_MEDIA", "on").lower() not in ("0", "off", "false", "no")
+NOMINATIM_LOOKUP_URL = os.environ.get("NOMINATIM_LOOKUP_URL", "https://nominatim.openstreetmap.org/lookup")
+WIKIDATA_API_URL = os.environ.get("WIKIDATA_API_URL", "https://www.wikidata.org/w/api.php")
+COMMONS_API_URL = os.environ.get("COMMONS_API_URL", "https://commons.wikimedia.org/w/api.php")
+PLACE_MEDIA_TIMEOUT_SECONDS = _env_float("SCOUT_PLACE_MEDIA_TIMEOUT_SECONDS", 4.0)
+PLACE_MEDIA_DEADLINE_SECONDS = _env_float("SCOUT_PLACE_MEDIA_DEADLINE_SECONDS", 6.0)
+PLACE_MEDIA_RATE_LIMIT_MAX_CALLS = _env_int("SCOUT_PLACE_MEDIA_RATE_LIMIT_MAX_CALLS", 30)
+PLACE_MEDIA_RATE_LIMIT_PER_SECONDS = _env_float("SCOUT_PLACE_MEDIA_RATE_LIMIT_PER_SECONDS", 60.0)
+
 # Applied per client IP in the HTTP API layer, protecting both our backend
 # and the free upstream providers from being hammered through it.
 API_CLIENT_RATE_LIMIT_MAX_CALLS = _env_int("SCOUT_API_CLIENT_RATE_LIMIT_MAX_CALLS", 30)

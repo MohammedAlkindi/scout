@@ -45,6 +45,7 @@ from server.schemas import (
 )
 from server.services import golden_hour as golden_hour_service
 from server.services import locations as locations_service
+from server.services import place_media as place_media_service
 from server.services import weather as weather_service
 from server.services.golden_hour import GoldenHourResult, SolarEvent, TimeWindow as GHTimeWindow, classify_window
 from server.services.locations import LocationCandidate
@@ -419,7 +420,7 @@ def _recommendation_caveats(candidate: LocationCandidate, weather: WeatherSnapsh
     if "unknown" in candidate.accessibility_notes.lower():
         caveats.append("OpenStreetMap has limited accessibility detail for this place.")
     if candidate.image_url is None:
-        caveats.append("No verified place photo was found in OSM or Wikimedia metadata.")
+        caveats.append(_NO_PHOTO_CAVEAT)
     if candidate.permit_required:
         caveats.append(candidate.permit_notes or "Permit or fee requirements may apply.")
     if weather.precipitation_probability_pct > 30:
@@ -460,6 +461,48 @@ def _recommendation_item(rank: int, place: RankedPlace, caveats: list[str]) -> R
 
 
 CaveatsFor = Callable[[RankedPlace], list[str]]
+
+_NO_PHOTO_CAVEAT = "No verified place photo was found in OSM or Wikimedia metadata."
+# Keyed by (name, latitude, longitude): two map records can share a point.
+MediaByPlace = dict[tuple[str, float, float], "place_media_service.PlaceMedia"]
+
+
+async def _shortlist_media(shortlist: list[RankedPlace]) -> MediaByPlace:
+    """Linked photos and opening hours for the shortlisted places.
+
+    Only the few places shown are looked up, after ranking, so ranking stays
+    deterministic and independent of these lookups.
+    """
+    if not config.PLACE_MEDIA_ENABLED:
+        return {}
+    refs = {
+        (place.candidate.osm_type, place.candidate.osm_id): (
+            place.candidate.name,
+            place.candidate.latitude,
+            place.candidate.longitude,
+        )
+        for place in shortlist
+        if place.candidate.osm_type is not None and place.candidate.osm_id > 0
+    }
+    found = await place_media_service.lookup(list(refs))
+    return {refs[ref]: media for ref, media in found.items() if ref in refs}
+
+
+def _with_media(item: RecommendationItem, media: MediaByPlace) -> RecommendationItem:
+    found = media.get((item.location_name, item.latitude, item.longitude))
+    if found is None:
+        return item
+    update: dict[str, object] = {}
+    if item.image_url is None and found.image_url is not None:
+        update.update(
+            image_url=found.image_url,
+            image_attribution=found.image_attribution,
+            image_source_url=found.image_source_url,
+            caveats=[caveat for caveat in item.caveats if caveat != _NO_PHOTO_CAVEAT],
+        )
+    if item.opening_hours is None and found.opening_hours is not None:
+        update["opening_hours"] = found.opening_hours
+    return item.model_copy(update=update) if update else item
 
 
 def _live_caveats(place: RankedPlace) -> list[str]:
@@ -674,10 +717,22 @@ async def build_recommendation(
     ranked, travel_plan = _rank_for_style(
         candidates, window_contexts, resolved_shot_type, travel_style, local_time, _live_caveats
     )
+    shortlist = ranked[:MAX_RECOMMENDATIONS]
     items = [
         _recommendation_item(rank, place, _live_caveats(place))
-        for rank, place in enumerate(ranked[:MAX_RECOMMENDATIONS], start=1)
+        for rank, place in enumerate(shortlist, start=1)
     ]
+    media = await _shortlist_media(shortlist)
+    items = [_with_media(item, media) for item in items]
+    if travel_plan is not None:
+        travel_plan = travel_plan.model_copy(
+            update={
+                "buckets": [
+                    bucket.model_copy(update={"recommendation": _with_media(bucket.recommendation, media)})
+                    for bucket in travel_plan.buckets
+                ]
+            }
+        )
 
     return RecommendationResponse(
         latitude=latitude,

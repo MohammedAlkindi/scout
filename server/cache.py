@@ -70,6 +70,13 @@ class TTLCache(Generic[T]):
             self._store[key] = _Entry(value=value, expires_at=time.monotonic() + ttl_seconds)
             return value
 
+    def peek(self, key: str) -> T | None:
+        """The cached value if still fresh, without fetching."""
+        return self._get_fresh(key)
+
+    def put(self, key: str, value: T, ttl_seconds: float) -> None:
+        self._store[key] = _Entry(value=value, expires_at=time.monotonic() + ttl_seconds)
+
     def invalidate(self, key: str) -> None:
         self._store.pop(key, None)
 

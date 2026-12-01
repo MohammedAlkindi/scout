@@ -176,9 +176,16 @@ Scout deliberately uses keyless public data sources:
 - Open-Meteo for weather.
 - OpenStreetMap for places, through Photon by default or Overpass when
   configured.
-- OSM `image` and `wikimedia_commons` tags for place photos. Photon does not
-  return these tags, so with the default provider photos are usually absent
-  (0 of 36 recommendations in a 30 Nov 2026 sample across six cities).
+- Place photos and opening hours for the shortlisted places only
+  (`server/services/place_media.py`): the place's own OSM tags from
+  Nominatim's lookup endpoint, then Wikidata's image (P18) when the place
+  links a Wikidata item, then the thumbnail, author and licence from the
+  Wikimedia Commons API. Only links the place carries are followed (no
+  search by name), only Commons-hosted images are used, results are cached
+  for a day, and the whole lookup has a 6-second deadline after which the
+  places simply keep no photo. It runs after ranking, so it never changes
+  the order. Coverage on 30 Nov 2026: 5 of 36 recommendations across six
+  cities had a photo, 1 had hours.
 - OpenStreetMap embeds and links for maps/directions.
 
 This keeps local setup simple and avoids committed credentials. The tradeoff is

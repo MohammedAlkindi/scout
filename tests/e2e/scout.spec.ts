@@ -306,6 +306,32 @@ test("shows verified map photos with credit and an honest gap otherwise", async 
   await expect(page.locator("#recommendation-2").getByText("No verified photo on the map")).toBeVisible();
 });
 
+test("credits looked-up photos to their author and licence page", async ({ page }) => {
+  const [first, second] = recommendationFixture.recommendations;
+  await openFixtureScout(page, {
+    ...recommendationFixture,
+    recommendations: [
+      {
+        ...first!,
+        image_url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Arch.jpg/960px-Arch.jpg",
+        image_attribution: "Jane Doe, CC BY-SA 4.0, Wikimedia Commons",
+        image_source_url: "https://commons.wikimedia.org/wiki/File:Arch.jpg",
+        opening_hours: "Mo-Su 06:00-22:00",
+      },
+      second!,
+    ],
+  });
+  const credit = page.locator("#recommendation-1").getByRole("link", { name: "Jane Doe, CC BY-SA 4.0, Wikimedia Commons" });
+  await expect(credit).toHaveAttribute("href", "https://commons.wikimedia.org/wiki/File:Arch.jpg");
+  await page.getByRole("button", { name: "Plan Azaiba Beach Park", exact: true }).click();
+  await expect(page.locator(".plan-photo img")).toHaveAttribute(
+    "src",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Arch.jpg/960px-Arch.jpg",
+  );
+  await expect(page.locator(".plan-photo").getByRole("link", { name: "Jane Doe, CC BY-SA 4.0, Wikimedia Commons" })).toBeVisible();
+  await expect(page.locator(".plan-facts")).toContainText("Mo-Su 06:00-22:00 (from OpenStreetMap, not verified)");
+});
+
 test("shows recovery actions when live scout fails", async ({ page }) => {
   await page.route("**/api/recommendation", (route) =>
     route.fulfill({

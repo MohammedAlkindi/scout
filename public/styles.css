@@ -2008,3 +2008,11 @@ dialog::backdrop {
     padding: var(--s2) var(--s3);
   }
 }
+
+/* Card photos are small: keep the credit on one line; the link opens the
+   full author and licence page. */
+.place__photo .photo__credit {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

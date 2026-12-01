@@ -55,6 +55,8 @@ export interface RecommendationItem {
   permit_notes: string | null;
   image_url: string | null;
   image_attribution: string | null;
+  /** Page with the photo's author and licence. Absent in older results. */
+  image_source_url?: string | null;
   /** Raw OpenStreetMap opening_hours tag, unverified. Absent in older results. */
   opening_hours?: string | null;
 }

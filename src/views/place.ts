@@ -88,7 +88,22 @@ export function photoSource(item: RecommendationItem, width: number): PhotoSourc
       creditUrl: `https://commons.wikimedia.org/wiki/File:${file}`,
     };
   }
-  return { src: url.toString(), credit: item.image_attribution ?? "OpenStreetMap image tag", creditUrl: url.toString() };
+  const sourcePage = safeHttpsUrl(item.image_source_url);
+  return {
+    src: url.toString(),
+    credit: item.image_attribution ?? "OpenStreetMap image tag",
+    creditUrl: sourcePage ?? url.toString(),
+  };
+}
+
+function safeHttpsUrl(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 function cameraIcon(): SVGSVGElement {
@@ -145,6 +160,7 @@ export function buildPhoto(item: RecommendationItem, width: number, className: s
     link.target = "_blank";
     link.rel = "noreferrer";
     link.textContent = source.credit;
+    caption.title = `Photo: ${source.credit}`;
     caption.append("Photo: ", link);
   } else {
     caption.textContent = `Photo: ${source.credit}`;

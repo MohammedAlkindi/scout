@@ -126,6 +126,9 @@ class LocationCandidate:
     # indoor=yes or covered=yes: an option when it rains.
     indoor: bool = False
     data_source: str = "overpass"
+    # OSM element type: "N" (node), "W" (way) or "R" (relation). With osm_id it
+    # names the place's own map record, used to look up its linked photo.
+    osm_type: Optional[str] = None
 
 
 def _tags_for_intent(intent: str) -> list[tuple[str, str]]:
@@ -402,6 +405,7 @@ def _candidate_from_element(origin_lat: float, origin_lng: float, element: dict)
         permit_notes=permit_notes,
         crowd_level=_crowd_level(tags_dict),
         osm_id=element.get("id", 0),
+        osm_type={"node": "N", "way": "W", "relation": "R"}.get(element.get("type", ""), element.get("osm_type")),
         image_url=image_url,
         image_attribution=image_attribution,
         fee=_fee(tags_dict),
@@ -558,7 +562,7 @@ def _photon_candidates(lat: float, lng: float, radius_miles: float, tags: list[t
             for tag in ("access", "wheelchair", "surface", "fee", "opening_hours", "indoor", "covered", "image", "wikimedia_commons", "wikipedia", "wikidata"):
                 if isinstance(extra.get(tag), str):
                     raw_tags[tag] = extra[tag]
-        candidate = _candidate_from_element(lat, lng, {"id": osm_id, "lat": plat, "lon": plng, "tags": raw_tags})
+        candidate = _candidate_from_element(lat, lng, {"id": osm_id, "osm_type": osm_type, "lat": plat, "lon": plng, "tags": raw_tags})
         if candidate is not None:
             candidates.append(replace(candidate, data_source="photon"))
             seen.add(identity)

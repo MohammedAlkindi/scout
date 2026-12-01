@@ -20,4 +20,4 @@ Only the current `main` branch and the live site at
 Scout has no accounts and stores scouts, notes and settings only in the
 visitor's browser. The server receives the search point, activity and radius
 for each scout and calls public providers (OpenStreetMap through Photon or
-Overpass, and Open-Meteo). It holds no credentials in the default setup.
+Overpass, Nominatim, Wikidata, Wikimedia Commons and Open-Meteo). It holds no credentials in the default setup.

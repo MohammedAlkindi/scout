@@ -163,3 +163,66 @@ def test_recommendations_pass_through_mapped_opening_hours() -> None:
     expected = {place.name: place.opening_hours for place in places()}
     for name, item in by_name.items():
         assert item.opening_hours == expected[name]
+
+
+def test_shortlisted_places_get_their_linked_photo_and_hours(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from server.services.place_media import PlaceMedia
+
+    tagged = [replace(place, osm_type="N") for place in places()]
+
+    async def fixture_places(*args: object, **kwargs: object) -> object:
+        return tagged
+
+    asked: list[list[tuple[str, int]]] = []
+
+    async def fixture_media(refs: list[tuple[str, int]]) -> dict:
+        asked.append(list(refs))
+        first = refs[0]
+        return {
+            first: PlaceMedia(
+                image_url="https://thumb.wikimedia.org/x/960px-X.jpg",
+                image_attribution="Jane Doe, CC BY-SA 4.0, Wikimedia Commons",
+                image_source_url="https://commons.wikimedia.org/wiki/File:X.jpg",
+                opening_hours="Mo-Su 06:00-22:00",
+            )
+        }
+
+    monkeypatch.setattr(orchestration, "_find_locations_cached", fixture_places)
+    monkeypatch.setattr(orchestration.place_media_service, "lookup", fixture_media)
+    response = _recommend(TravelStyle.PHOTOGRAPHER)
+
+    # Only the shortlist is looked up, after ranking.
+    assert len(asked) == 1 and len(asked[0]) == len(response.recommendations)
+    first_ref = asked[0][0]
+    by_id = {place.osm_id: place.name for place in tagged}
+    enriched = next(item for item in response.recommendations if item.location_name == by_id[first_ref[1]])
+    others = [item for item in response.recommendations if item is not enriched]
+
+    assert enriched.image_url == "https://thumb.wikimedia.org/x/960px-X.jpg"
+    assert enriched.image_source_url == "https://commons.wikimedia.org/wiki/File:X.jpg"
+    assert not any("No verified place photo" in caveat for caveat in enriched.caveats)
+    assert all(item.image_url is None for item in others)
+    assert response.travel_plan is not None
+    bucketed = [bucket.recommendation for bucket in response.travel_plan.buckets if bucket.recommendation.location_name == enriched.location_name]
+    assert all(item.image_url == enriched.image_url for item in bucketed)
+
+
+def test_mapped_hours_are_kept_over_looked_up_hours(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from server.services.place_media import PlaceMedia
+
+    tagged = [replace(place, osm_type="N", opening_hours="Sa-Th 09:00-17:00") for place in places()]
+
+    async def fixture_places(*args: object, **kwargs: object) -> object:
+        return tagged
+
+    async def fixture_media(refs: list[tuple[str, int]]) -> dict:
+        return {ref: PlaceMedia(opening_hours="24/7") for ref in refs}
+
+    monkeypatch.setattr(orchestration, "_find_locations_cached", fixture_places)
+    monkeypatch.setattr(orchestration.place_media_service, "lookup", fixture_media)
+    response = _recommend(None)
+    assert all(item.opening_hours == "Sa-Th 09:00-17:00" for item in response.recommendations)

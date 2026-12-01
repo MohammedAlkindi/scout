@@ -120,6 +120,10 @@ class RecommendationItem(BaseModel):
     permit_notes: Optional[str] = None
     image_url: Optional[str] = None
     image_attribution: Optional[str] = None
+    image_source_url: Optional[str] = Field(
+        default=None,
+        description="Page with the photo's author and licence (Wikimedia Commons), when known.",
+    )
     opening_hours: Optional[str] = Field(
         default=None,
         description="Raw OpenStreetMap opening_hours tag, unverified. Null means the map has no hours, not that the place is always open.",

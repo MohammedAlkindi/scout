@@ -56,6 +56,10 @@ Optional environment variables:
 | `PHOTON_SEARCH_BASE_URL` | Origin search endpoint for `/api/destinations`; defaults to `https://photon.komoot.io/api/`. |
 | `PHOTON_BASE_URL` | Photon reverse endpoint; defaults to `https://photon.komoot.io/reverse`. |
 | `SCOUT_PHOTON_TIMEOUT_SECONDS` | Hard deadline and HTTP timeout for a Photon lookup; defaults to `10` seconds. |
+| `SCOUT_PLACE_MEDIA` | `on` (default) or `off`. Looks up linked photos and opening hours for shortlisted places. |
+| `NOMINATIM_LOOKUP_URL` | Defaults to `https://nominatim.openstreetmap.org/lookup`. Scout sends at most one request a second, as Nominatim's policy requires, and caches results for a day. |
+| `WIKIDATA_API_URL`, `COMMONS_API_URL` | Defaults to the public Wikidata and Wikimedia Commons APIs. |
+| `SCOUT_PLACE_MEDIA_TIMEOUT_SECONDS`, `SCOUT_PLACE_MEDIA_DEADLINE_SECONDS` | Per-request timeout (`4`) and overall deadline (`6`) for the photo lookup. |
 | `OPEN_METEO_BASE_URL` | Override weather provider endpoint. |
 | `OVERPASS_BASE_URL` | Override Overpass endpoint. |
 | `OVERPASS_BASE_URLS` | Optional comma-separated Overpass-compatible endpoint list for failover. Defaults to the primary Overpass endpoint plus the VK Maps mirror (availability varies). |

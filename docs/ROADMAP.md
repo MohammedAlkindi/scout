@@ -17,13 +17,13 @@ added when real use shows a need, not in advance.
 
 ## Next
 
-- **Place photos.** Measured on 30 Nov 2026: 0 of 36 live recommendations
-  across six cities had a photo or opening hours, because the default Photon
-  provider does not return those map tags. Options to evaluate, keyless
-  first: look up the shortlisted places' own OpenStreetMap tags
-  (`wikimedia_commons`, `image`, `wikidata`, `opening_hours`), then
-  Wikidata images. Verify licence, attribution and match quality before
-  showing any photo.
+- **More place photos.** Linked Wikimedia photos raised coverage from 0 to
+  5 of 36 sampled recommendations; landmarks have them, small parks and
+  viewpoints rarely do. Next options, in order: better place candidates
+  (Photon's reverse search often returns minor or odd features), then a
+  paid photo provider only after measuring cost per scout and checking its
+  terms. For Google Places that means a billing account, photo references
+  that cannot be cached in saved or shared scouts, and Google attribution.
 - **First testers.** Five to ten local photographers planning a real shoot,
   observed without coaching. Record completion, time to first results and
   points of confusion.
