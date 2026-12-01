@@ -111,13 +111,16 @@ def test_same_place_mapped_twice_is_listed_once():
         # A node and an area for one viewpoint, 30 m apart.
         _point("De' Gosbaster", "N", 1, 106.8270, -6.1750),
         _point("De' Gosbaster", "W", 2, 106.8272, -6.1752),
+        # The same name on another point half a mile away (seen live in Jakarta).
+        _point("De' Gosbaster", "N", 5, 106.8326, -6.1790),
         # Same name far away is a different place and stays.
         _point("De' Gosbaster", "N", 3, 106.9000, -6.2500),
         _point("Monas Park", "W", 4, 106.8273, -6.1754),
     ]}
     candidates = locations._photon_candidates(-6.1754, 106.8272, 15, [("tourism", "viewpoint")], data)
     names = [(candidate.name, candidate.osm_type, candidate.osm_id) for candidate in candidates]
-    assert names.count(("De' Gosbaster", "N", 1)) + names.count(("De' Gosbaster", "W", 2)) == 1
+    nearby = [("De' Gosbaster", "N", 1), ("De' Gosbaster", "W", 2), ("De' Gosbaster", "N", 5)]
+    assert sum(names.count(entry) for entry in nearby) == 1
     assert ("De' Gosbaster", "N", 3) in names
     assert ("Monas Park", "W", 4) in names
     assert all(candidate.osm_type in ("N", "W") for candidate in candidates)

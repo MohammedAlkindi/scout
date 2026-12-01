@@ -570,8 +570,10 @@ def _photon_candidates(lat: float, lng: float, radius_miles: float, tags: list[t
     return _drop_same_place_duplicates(candidates)
 
 
-# One place is often mapped twice (a node and an area) under the same name.
-_SAME_PLACE_MILES = 0.15
+# One place is often mapped twice (a node and an area) under the same name,
+# and some names are tagged on several nearby points. Within a mile a viewer
+# cannot tell such entries apart, so only the nearest is kept.
+_SAME_PLACE_MILES = 1.0
 
 
 def _drop_same_place_duplicates(candidates: list[LocationCandidate]) -> list[LocationCandidate]:

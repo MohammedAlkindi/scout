@@ -13,7 +13,7 @@ User-visible changes to Scout. Dates are when the change reached `main`.
 
 ### Fixed
 
-- One place mapped twice under the same name (for example as a point and an
+- A name mapped more than once within a mile (for example as a point and an
   area) no longer appears twice in a shortlist.
 
 ## 2026-11-30
