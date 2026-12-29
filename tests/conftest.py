@@ -1,9 +1,15 @@
 """Shared test setup."""
 
+import os
+
 import pytest
 
-from server.rate_limiter import TokenBucket
-from server.services import locations, place_media, weather
+# A developer's own diagnostics switch must not decide what the tests see; the
+# config reads it at import, so drop it before anything imports the server.
+os.environ.pop("SCOUT_DIAGNOSTICS", None)
+
+from server.rate_limiter import TokenBucket  # noqa: E402
+from server.services import locations, place_media, weather  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
