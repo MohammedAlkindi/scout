@@ -55,7 +55,11 @@ Response:
 
 ## `GET /api/diagnostics`
 
-Returns process-local, privacy-safe telemetry for smoke checks and operational
+Closed by default: it answers `404` unless `SCOUT_DIAGNOSTICS=on` is set, which
+is meant for local debugging. Anyone who can reach an open one sees the rough
+locations of recent searches.
+
+Returns process-local telemetry for smoke checks and operational
 debugging. The response includes counters and recent structured events for API
 requests, upstream calls, Scout errors, and completed recommendations.
 

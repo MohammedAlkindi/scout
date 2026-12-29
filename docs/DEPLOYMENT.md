@@ -74,6 +74,7 @@ Optional environment variables:
 | `SCOUT_LOCATIONS_CACHE_TTL_SECONDS` | Location cache TTL. |
 | `SCOUT_API_CLIENT_RATE_LIMIT_MAX_CALLS` | Per-client API bucket size. |
 | `SCOUT_API_CLIENT_RATE_LIMIT_PER_SECONDS` | Per-client API rate window. |
+| `SCOUT_DIAGNOSTICS` | `off` (default). `on` opens `/api/diagnostics`, which shows rough locations of recent searches; leave it off on the public deployment. |
 
 Do not commit `.env`, `.env.local`, provider credentials, or Vercel tokens.
 
@@ -95,7 +96,7 @@ Verify after deploy:
 
 ```bash
 curl https://scoutphotography.vercel.app/api/health
-curl https://scoutphotography.vercel.app/api/diagnostics
+curl -i https://scoutphotography.vercel.app/api/diagnostics   # expect 404
 curl https://scoutphotography.vercel.app/index.html
 ```
 

@@ -214,7 +214,8 @@ Scout errors, and recommendations. Recommendation telemetry stores shot type,
 result count, elapsed time, demo-mode usage, score, radius bucket, and coarse
 coordinate bucket. It does not log raw provider payloads, raw intent text,
 precise coordinates, or credentials. `GET /api/diagnostics` exposes the
-process-local counters for smoke checks.
+process-local counters and recent events only when `SCOUT_DIAGNOSTICS=on`; it
+answers `404` otherwise, because those events name rough search locations.
 
 ## Extension Points
 

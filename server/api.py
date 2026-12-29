@@ -17,7 +17,7 @@ from datetime import date as date_type, datetime
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, Request, Query
+from fastapi import Depends, FastAPI, HTTPException, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -155,6 +155,8 @@ async def health() -> dict[str, str]:
 
 @app.get("/api/diagnostics")
 async def diagnostics() -> dict[str, object]:
+    if not config.DIAGNOSTICS_ENABLED:
+        raise HTTPException(status_code=404)
     return telemetry.snapshot()
 
 

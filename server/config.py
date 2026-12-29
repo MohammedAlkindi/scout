@@ -80,6 +80,10 @@ PLACE_MEDIA_DEADLINE_SECONDS = _env_float("SCOUT_PLACE_MEDIA_DEADLINE_SECONDS", 
 PLACE_MEDIA_RATE_LIMIT_MAX_CALLS = _env_int("SCOUT_PLACE_MEDIA_RATE_LIMIT_MAX_CALLS", 30)
 PLACE_MEDIA_RATE_LIMIT_PER_SECONDS = _env_float("SCOUT_PLACE_MEDIA_RATE_LIMIT_PER_SECONDS", 60.0)
 
+# GET /api/diagnostics lists recent requests, including rough search
+# locations, so it answers 404 unless switched on.
+DIAGNOSTICS_ENABLED = os.environ.get("SCOUT_DIAGNOSTICS", "off").lower() in ("1", "on", "true", "yes")
+
 # Applied per client IP in the HTTP API layer, protecting both our backend
 # and the free upstream providers from being hammered through it.
 API_CLIENT_RATE_LIMIT_MAX_CALLS = _env_int("SCOUT_API_CLIENT_RATE_LIMIT_MAX_CALLS", 30)

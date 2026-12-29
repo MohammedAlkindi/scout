@@ -2,6 +2,14 @@
 
 User-visible changes to Scout. Dates are when the change reached `main`.
 
+## Unreleased
+
+### Security
+
+- The diagnostics endpoint, which listed recent searches with their rough
+  locations, is now closed. It answers 404 unless switched on for local
+  debugging.
+
 ## 2026-11-30 (later)
 
 ### Added
