@@ -69,7 +69,10 @@ errors.
 : OpenStreetMap integration through Photon or Overpass. Converts tags into
 terrain, access, permit, crowd, and image metadata signals. The activity
 named in the intent picks what to search for (the first matching profile
-wins). Photon is asked once per tag, up to 50 places each; a coastal search
+wins). Photon is asked once per tag, up to 50 places each, one request at a
+time on one connection (the public server answers one address about once a
+second); a refused or dropped connection is retried after 0.5 and 1 seconds. A
+coastal search
 keeps beaches (and cliffs, when the search asks for them) and only those
 viewpoints or cliffs within 0.35 mile of one (a nude beach is not listed but
 still counts);

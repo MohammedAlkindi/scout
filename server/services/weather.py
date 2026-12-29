@@ -173,10 +173,10 @@ async def _fetch_open_meteo(params: dict[str, object]) -> dict:
         )
         raise UpstreamServiceError("Weather data is temporarily unavailable.") from exc
     except httpx.TimeoutException as exc:
-        record_upstream_call("open_meteo", "timeout", round((perf_counter() - started) * 1000))
+        record_upstream_call("open_meteo", "timeout", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
         raise UpstreamServiceError("Weather data is temporarily unavailable.") from exc
     except (httpx.HTTPError, ValueError) as exc:
-        record_upstream_call("open_meteo", "error", round((perf_counter() - started) * 1000))
+        record_upstream_call("open_meteo", "error", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
         raise UpstreamServiceError("Weather data is temporarily unavailable.") from exc
 
     if not isinstance(data, dict):

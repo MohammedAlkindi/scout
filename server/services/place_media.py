@@ -146,8 +146,8 @@ async def _get_json(
     except httpx.HTTPStatusError as exc:
         record_upstream_call(provider, "http_error", round((perf_counter() - started) * 1000), exc.response.status_code)
         raise
-    except (httpx.HTTPError, ValueError):
-        record_upstream_call(provider, "error", round((perf_counter() - started) * 1000))
+    except (httpx.HTTPError, ValueError) as exc:
+        record_upstream_call(provider, "error", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
         raise
     record_upstream_call(provider, "success", round((perf_counter() - started) * 1000), response.status_code)
     if wrap_list and isinstance(data, list):

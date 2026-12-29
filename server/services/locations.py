@@ -442,10 +442,10 @@ async def _fetch_overpass_json(client: httpx.AsyncClient, endpoint: str, query: 
         record_upstream_call("overpass", "http_error", round((perf_counter() - started) * 1000), status_code)
         raise UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE) from exc
     except httpx.TimeoutException as exc:
-        record_upstream_call("overpass", "timeout", round((perf_counter() - started) * 1000))
+        record_upstream_call("overpass", "timeout", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
         raise UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE) from exc
     except (httpx.HTTPError, ValueError) as exc:
-        record_upstream_call("overpass", "error", round((perf_counter() - started) * 1000))
+        record_upstream_call("overpass", "error", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
         raise UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE) from exc
 
     if not isinstance(data, dict):
@@ -557,7 +557,7 @@ async def _find_overpass_locations(
                     async with asyncio.timeout(remaining):
                         data = await _fetch_overpass_json(client, endpoint, query)
                 except TimeoutError:
-                    record_upstream_call("overpass", "timeout", round(remaining * 1000))
+                    record_upstream_call("overpass", "timeout", round(remaining * 1000), error_type="TimeoutError")
                     last_upstream_error = UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE)
                     exhausted_attempts = True
                     break
@@ -717,6 +717,27 @@ def _drop_same_place_duplicates(candidates: list[LocationCandidate]) -> list[Loc
     return kept
 
 
+# A refused or dropped connection brings no answer and usually clears at once,
+# so the request is sent again after each of these pauses (seconds).
+_PHOTON_RETRY_PAUSES = (0.5, 1.0)
+
+
+async def _ask_photon(client: httpx.AsyncClient, params: list[tuple[str, object]], started: float) -> httpx.Response:
+    """One Photon request, sent again only if the connection itself fails.
+
+    An error status is an answer, and a timeout has already used the time, so
+    neither is retried.
+    """
+    for pause in (*_PHOTON_RETRY_PAUSES, None):
+        try:
+            return await client.get(config.PHOTON_BASE_URL, params=params, headers={"User-Agent": config.HTTP_USER_AGENT})
+        except (httpx.NetworkError, httpx.RemoteProtocolError) as exc:
+            if pause is None:
+                raise
+            record_upstream_call("photon", "retry", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
+            await asyncio.sleep(pause)
+
+
 async def _find_photon_locations(lat: float, lng: float, radius_miles: float, intent: str, limit: int) -> list[LocationCandidate]:
     profile = _profile_for_intent(intent)
     # Photon reverse searches nearby POIs by principal OSM tags. Unlike text
@@ -731,16 +752,12 @@ async def _find_photon_locations(lat: float, lng: float, radius_miles: float, in
     try:
         async with asyncio.timeout(config.PHOTON_TIMEOUT_SECONDS):
             async with httpx.AsyncClient(timeout=config.PHOTON_TIMEOUT_SECONDS) as client:
-                responses = await asyncio.gather(*(
-                    client.get(
-                        config.PHOTON_BASE_URL,
-                        params=[*params, ("osm_tag", f"{key}:{value}")],
-                        headers={"User-Agent": config.HTTP_USER_AGENT},
-                    )
-                    for key, value in profile.tags
-                ))
                 features: list = []
-                for response in responses:
+                # One at a time on one kept connection: the public server
+                # answers one address about once a second, so sending them
+                # together saves no time and opens a connection for each.
+                for key, value in profile.tags:
+                    response = await _ask_photon(client, [*params, ("osm_tag", f"{key}:{value}")], started)
                     response.raise_for_status()
                     data = response.json()
                     if not isinstance(data, dict) or not isinstance(data.get("features"), list):
@@ -754,10 +771,10 @@ async def _find_photon_locations(lat: float, lng: float, radius_miles: float, in
             raise RateLimitedError(_LOCATION_RATE_LIMIT_MESSAGE) from exc
         raise UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE) from exc
     except (httpx.TimeoutException, TimeoutError) as exc:
-        record_upstream_call("photon", "timeout", round((perf_counter() - started) * 1000))
+        record_upstream_call("photon", "timeout", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
         raise UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE) from exc
     except (httpx.HTTPError, ValueError, UpstreamServiceError) as exc:
-        record_upstream_call("photon", "error", round((perf_counter() - started) * 1000))
+        record_upstream_call("photon", "error", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
         raise UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE) from exc
     record_upstream_call("photon", "success", round((perf_counter() - started) * 1000), response.status_code)
     if not candidates:
@@ -875,6 +892,6 @@ async def search_destinations(query: str) -> list[dict]:
                 raise RateLimitedError(_LOCATION_RATE_LIMIT_MESSAGE) from exc
             raise UpstreamServiceError("Destination search is unavailable. Use exact coordinates or try again.") from exc
         except (httpx.HTTPError, TimeoutError, ValueError) as exc:
-            record_upstream_call("photon_search", "error", round((perf_counter() - started) * 1000))
+            record_upstream_call("photon_search", "error", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
             raise UpstreamServiceError("Destination search is unavailable. Use exact coordinates or try again.") from exc
     return await _destination_cache.get_or_fetch(query.casefold(), config.LOCATIONS_CACHE_TTL_SECONDS, fetch)

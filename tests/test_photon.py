@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from server import config, orchestration
+from server import config, observability, orchestration
 from server.api import app
 from server.cache import TTLCache
 from server.errors import NoCandidatesFoundError, RateLimitedError, UpstreamServiceError
@@ -60,9 +60,11 @@ def test_photon_rejects_wrong_category_out_of_radius_and_invalid_coordinates():
 
 @pytest.mark.parametrize("status,error", [(429, RateLimitedError), (503, UpstreamServiceError)])
 def test_photon_http_errors_remain_structured(monkeypatch, status, error):
-    transport(monkeypatch, lambda request: httpx.Response(status))
+    calls = []
+    transport(monkeypatch, lambda request: calls.append(request) or httpx.Response(status))
     with pytest.raises(error):
         asyncio.run(locations.find_locations(23.5793, 58.4025, 15, "park"))
+    assert len(calls) == 1  # an answered request is not asked again
 
 
 @pytest.mark.parametrize("body,error", [({"features": []}, NoCandidatesFoundError), ({"features": None}, UpstreamServiceError), ([], UpstreamServiceError)])
@@ -73,11 +75,72 @@ def test_photon_empty_and_malformed_responses_are_distinct(monkeypatch, body, er
 
 
 def test_photon_timeout_is_an_upstream_error(monkeypatch):
+    calls = []
+
     def respond(request):
+        calls.append(request)
         raise httpx.ReadTimeout("upstream slow", request=request)
+
     transport(monkeypatch, respond)
     with pytest.raises(UpstreamServiceError):
         asyncio.run(locations.find_locations(23.5793, 58.4025, 15, "park"))
+    assert len(calls) == 1  # a slow server is not asked again
+
+
+@pytest.fixture
+def upstream_events(monkeypatch):
+    """The upstream_call records of one test alone."""
+    fresh = observability.Telemetry()
+    monkeypatch.setattr(observability, "telemetry", fresh)
+    return lambda: [event for event in fresh.snapshot()["recent_events"] if event["event"] == "upstream_call"]
+
+
+@pytest.mark.parametrize("failure", [httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError])
+def test_a_dropped_connection_is_asked_again(monkeypatch, upstream_events, failure):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if len(calls) < 3:
+            raise failure("connection lost", request=request)
+        return httpx.Response(200, json={"features": [FEATURE]})
+
+    transport(monkeypatch, respond)
+    monkeypatch.setattr(locations, "_PHOTON_RETRY_PAUSES", (0, 0), raising=False)
+    result = asyncio.run(locations.find_locations(23.5793, 58.4025, 15, "park"))
+    assert result[0].name == "Ghubrah Beach Park"
+    assert [(event["outcome"], event.get("error_type")) for event in upstream_events()] == [
+        ("retry", failure.__name__), ("retry", failure.__name__), ("success", None)]
+
+
+def test_a_connection_that_stays_down_names_the_failure(monkeypatch, upstream_events):
+    def respond(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    transport(monkeypatch, respond)
+    monkeypatch.setattr(locations, "_PHOTON_RETRY_PAUSES", (0, 0), raising=False)
+    with pytest.raises(UpstreamServiceError):
+        asyncio.run(locations.find_locations(23.5793, 58.4025, 15, "park"))
+    assert upstream_events()[-1]["outcome"] == "error"
+    assert upstream_events()[-1].get("error_type") == "ConnectError"
+
+
+def test_tag_requests_are_sent_one_at_a_time(monkeypatch):
+    sent = open_now = most_open = 0
+
+    async def respond(request):
+        nonlocal sent, open_now, most_open
+        sent += 1
+        open_now += 1
+        most_open = max(most_open, open_now)
+        await asyncio.sleep(0.01)
+        open_now -= 1
+        return httpx.Response(200, json={"features": []})
+
+    transport(monkeypatch, respond)
+    with pytest.raises(NoCandidatesFoundError):
+        asyncio.run(locations.find_locations(23.5793, 58.4025, 15, "beach"))
+    assert (sent, most_open) == (3, 1)
 
 
 def test_photon_recommendation_reaches_api_with_live_source_not_demo(monkeypatch):
@@ -223,13 +286,13 @@ def test_one_stretch_of_sand_does_not_fill_the_results(monkeypatch):
 
 
 def test_a_failed_tag_request_fails_the_search_and_is_not_remembered(monkeypatch):
-    # Half an answer must not stand for a day: with the viewpoint request
-    # refused, "scenic viewpoint" would be summits only until the cache expired.
+    # Half an answer must not stand for a day: with the summit request
+    # refused, "scenic viewpoint" would be viewpoints only until the cache expired.
     features = [
         _feature("Lighthouse Point", "tourism", "viewpoint", 1, 23.5900, 58.3850),
         _feature("Jebel Peak", "natural", "peak", 2, 23.6000, 58.3900),
     ]
-    refused = {"tourism:viewpoint"}
+    refused = {"natural:peak"}
     asked = []
 
     def respond(request):
@@ -245,14 +308,15 @@ def test_a_failed_tag_request_fails_the_search_and_is_not_remembered(monkeypatch
 
     with pytest.raises(RateLimitedError):
         asyncio.run(orchestration._find_locations_cached(*search))
-    # A request for each kind of place: the summits came back, the viewpoints did not.
-    one_per_tag = [("natural:peak",), ("tourism:viewpoint",)]
-    assert sorted(asked) == one_per_tag
+    # A request for each kind of place: the viewpoints came back, the summits did not.
+    one_per_tag = [("tourism:viewpoint",), ("natural:peak",)]
+    assert asked == one_per_tag
     refused.clear()
     asked.clear()
     places = asyncio.run(orchestration._find_locations_cached(*search))
-    assert sorted(asked) == one_per_tag  # both asked again: neither answer was kept
+    assert asked == one_per_tag  # both asked again: neither answer was kept
     assert sorted(place.name for place in places) == ["Jebel Peak", "Lighthouse Point"]
+
 
 @pytest.mark.parametrize(
     "query",

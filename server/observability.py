@@ -109,7 +109,9 @@ def record_scout_error(path: str, error_type: str, status_code: int) -> None:
     )
 
 
-def record_upstream_call(provider: str, outcome: str, elapsed_ms: int, status_code: int | None = None) -> None:
+def record_upstream_call(
+    provider: str, outcome: str, elapsed_ms: int, status_code: int | None = None, error_type: str | None = None
+) -> None:
     fields: dict[str, object] = {
         "provider": provider,
         "outcome": outcome,
@@ -118,6 +120,9 @@ def record_upstream_call(provider: str, outcome: str, elapsed_ms: int, status_co
     if status_code is not None:
         fields["status_code"] = status_code
         fields["status_family"] = _status_family(status_code)
+    if error_type is not None:
+        # The exception's class only: its message can carry the request URL.
+        fields["error_type"] = error_type
     telemetry.record("upstream_call", fields)
     telemetry.record(f"upstream_call.{provider}.{outcome}")
 
