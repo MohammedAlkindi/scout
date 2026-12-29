@@ -49,6 +49,18 @@ def test_each_activity_searches_for_its_kind_of_place(intent, tag) -> None:
     assert tag in _tags_for_intent(intent)
 
 
+@pytest.mark.parametrize(
+    "intent,tag",
+    [
+        ("night market food stalls", ("amenity", "marketplace")),
+        ("architecture at night", ("historic", "building")),
+        ("night photography away from town", ("natural", "peak")),
+    ],
+)
+def test_night_alone_does_not_outrank_a_named_activity(intent, tag) -> None:
+    assert tag in _tags_for_intent(intent)
+
+
 def test_triggers_match_whole_words_only() -> None:
     # "search" is not "sea", "surface" is not "surf".
     assert ("natural", "beach") not in _tags_for_intent("search for a textured surface")

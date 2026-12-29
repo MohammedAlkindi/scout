@@ -95,8 +95,7 @@ _SEARCH_PROFILES: tuple[_SearchProfile, ...] = (
     _profile(r"cliffs?", _CLIFF, _VIEWPOINT),
     _profile(r"waterfront|lake(?:s|side)?|water|river(?:s|side)?|harbou?r|ponds?", _WATER, _BEACH),
     _profile(r"skylines?|blue hour|city lights|cityscapes?", _VIEWPOINT, venues_ok=True),
-    _profile(r"night", *_STARGAZING),
-    _profile(r"architectur\w*|buildings?|historic\w*", _ATTRACTION, ("historic", "building"), ("historic", "monument")),
+    _profile(r"architectur\w*|buildings?|historic\w*",_ATTRACTION, ("historic", "building"), ("historic", "monument")),
     _profile(r"streets?|markets?", ("highway", "pedestrian"), ("amenity", "marketplace"), ("place", "square")),
     _profile(r"hik(?:e|es|er|ers|ing)|trails?|trek\w*|backpack\w*", _PEAK, _VIEWPOINT, _RESERVE),
     _profile(r"mountains?|peaks?|summits?", _PEAK, _VIEWPOINT),
@@ -105,6 +104,8 @@ _SEARCH_PROFILES: tuple[_SearchProfile, ...] = (
     _profile(r"portraits?|headshots?|family|families|gardens?", _PARK, _GARDEN),
     _profile(r"parks?", _PARK),
     _profile(r"city|urban|downtown", _ATTRACTION),
+    # "night" alone: after the named activities, so a night market is a market.
+    _profile(r"night", *_STARGAZING),
     _profile(r"landscapes?|scenic|viewpoints?|views?|sunsets?|sunrises?|panoram\w*", _VIEWPOINT, _PEAK),
 )
 _DEFAULT_PROFILE = _profile("", _VIEWPOINT, _PARK)
@@ -625,6 +626,11 @@ def _photon_candidates(
         name, osm_id, osm_type = props.get("name"), props.get("osm_id"), props.get("osm_type")
         if (key, value) not in tags or not isinstance(name, str) or not name.strip():
             continue
+        # A "viewpoint" on an industrial estate is a business tagged by mistake
+        # (seen live: a generator-hire depot in Muscat).
+        area = f"{props.get('locality')} {props.get('district')}".casefold()
+        if (key, value) == _VIEWPOINT and "industrial" in area:
+            continue
         if isinstance(osm_id, bool) or not isinstance(osm_id, int) or osm_id <= 0 or osm_type not in ("N", "W", "R"):
             continue
         identity = (osm_type, osm_id)
@@ -648,22 +654,40 @@ def _photon_candidates(
 
 # One place is often mapped twice (a node and an area) under the same name,
 # and some names are tagged on several nearby points. Within a mile a viewer
-# cannot tell such entries apart, so only the nearest is kept.
+# cannot tell such entries apart, so only the nearest is kept. One stretch of
+# sand or cliff also carries several names, so two of a kind closer than half
+# a mile are one place too.
 _SAME_PLACE_MILES = 1.0
+_SAME_STRETCH_MILES = 0.5
+_STRETCH_KINDS = frozenset({"beach", "coastal cliff"})
+
+
+def _is_same_place(candidate: LocationCandidate, other: LocationCandidate) -> bool:
+    apart = _haversine_miles(other.latitude, other.longitude, candidate.latitude, candidate.longitude)
+    if other.name.strip().casefold() == candidate.name.strip().casefold():
+        return apart <= _SAME_PLACE_MILES
+    return (
+        candidate.terrain_type in _STRETCH_KINDS
+        and other.terrain_type == candidate.terrain_type
+        and apart <= _SAME_STRETCH_MILES
+    )
 
 
 def _drop_same_place_duplicates(candidates: list[LocationCandidate]) -> list[LocationCandidate]:
     kept: list[LocationCandidate] = []
     for candidate in candidates:
-        name = candidate.name.strip().casefold()
-        if any(
-            other.name.strip().casefold() == name
-            and _haversine_miles(other.latitude, other.longitude, candidate.latitude, candidate.longitude) <= _SAME_PLACE_MILES
-            for other in kept
-        ):
-            continue
-        kept.append(candidate)
+        if not any(_is_same_place(candidate, other) for other in kept):
+            kept.append(candidate)
     return kept
+
+
+async def _photon_features(client: httpx.AsyncClient, params: list[tuple[str, object]]) -> list:
+    response = await client.get(config.PHOTON_BASE_URL, params=params, headers={"User-Agent": config.HTTP_USER_AGENT})
+    response.raise_for_status()
+    data = response.json()
+    if not isinstance(data, dict) or not isinstance(data.get("features"), list):
+        raise ValueError("expected feature collection")
+    return data["features"]
 
 
 async def _find_photon_locations(lat: float, lng: float, radius_miles: float, intent: str, limit: int) -> list[LocationCandidate]:
@@ -678,24 +702,23 @@ async def _find_photon_locations(lat: float, lng: float, radius_miles: float, in
     ]
     started = perf_counter()
     try:
-        async with asyncio.timeout(config.PHOTON_TIMEOUT_SECONDS):
-            async with httpx.AsyncClient(timeout=config.PHOTON_TIMEOUT_SECONDS) as client:
-                responses = await asyncio.gather(*(
-                    client.get(
-                        config.PHOTON_BASE_URL,
-                        params=[*params, ("osm_tag", f"{key}:{value}")],
-                        headers={"User-Agent": config.HTTP_USER_AGENT},
-                    )
-                    for key, value in profile.tags
-                ))
-                features: list = []
-                for response in responses:
-                    response.raise_for_status()
-                    data = response.json()
-                    if not isinstance(data, dict) or not isinstance(data.get("features"), list):
-                        raise ValueError("expected feature collection")
-                    features.extend(data["features"])
-                candidates = _photon_candidates(lat, lng, radius_miles, list(profile.tags), {"features": features}, profile)
+        async with httpx.AsyncClient(timeout=config.PHOTON_TIMEOUT_SECONDS) as client:
+            answers = await asyncio.gather(*(
+                # Each request has its own deadline, so one slow tag cannot
+                # take the answers already in with it.
+                asyncio.wait_for(
+                    _photon_features(client, [*params, ("osm_tag", f"{key}:{value}")]),
+                    config.PHOTON_TIMEOUT_SECONDS,
+                )
+                for key, value in profile.tags
+            ), return_exceptions=True)
+        failures = [answer for answer in answers if isinstance(answer, BaseException)]
+        features = [feature for answer in answers if not isinstance(answer, BaseException) for feature in answer]
+        candidates = _photon_candidates(lat, lng, radius_miles, list(profile.tags), {"features": features}, profile)
+        # With nothing to show, a failed request is a provider failure and
+        # must not read as "nothing here".
+        if failures and not candidates:
+            raise failures[0]
     except httpx.HTTPStatusError as exc:
         outcome = "rate_limited" if exc.response.status_code == 429 else "http_error"
         record_upstream_call("photon", outcome, round((perf_counter() - started) * 1000), exc.response.status_code)
@@ -708,7 +731,7 @@ async def _find_photon_locations(lat: float, lng: float, radius_miles: float, in
     except (httpx.HTTPError, ValueError, UpstreamServiceError) as exc:
         record_upstream_call("photon", "error", round((perf_counter() - started) * 1000))
         raise UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE) from exc
-    record_upstream_call("photon", "success", round((perf_counter() - started) * 1000), response.status_code)
+    record_upstream_call("photon", "success", round((perf_counter() - started) * 1000), 200)
     if not candidates:
         raise NoCandidatesFoundError(_no_candidates_message(profile))
     return candidates[:limit]

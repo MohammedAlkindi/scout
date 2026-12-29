@@ -159,6 +159,53 @@ def test_scenic_search_skips_points_that_are_not_places(monkeypatch, name):
     assert [place.name for place in result] == ["Lighthouse Point"]
 
 
+def test_a_viewpoint_inside_an_industrial_estate_is_not_a_place(monkeypatch):
+    # Aggreko, a generator-hire company in Muscat, is mapped as a viewpoint.
+    depot = _feature("Aggreko", "tourism", "viewpoint", 1, 23.5880, 58.3830)
+    depot["properties"]["locality"] = "Ghala Industrial Area"
+    transport(monkeypatch, _answer_by_tag([depot, _feature("Lighthouse Point", "tourism", "viewpoint", 2, 23.5900, 58.3850)]))
+    result = asyncio.run(locations.find_locations(23.5880, 58.3829, 15, "scenic viewpoint for landscape photography"))
+    assert [place.name for place in result] == ["Lighthouse Point"]
+
+
+def test_one_stretch_of_sand_does_not_fill_the_results(monkeypatch):
+    # Coronado: three names along one beach (seen live), and another beach miles away.
+    transport(monkeypatch, _answer_by_tag([
+        _feature("Central Beach", "natural", "beach", 1, 32.6842, -117.1870),
+        _feature("Coronado Beach", "natural", "beach", 2, 32.6831, -117.1859),
+        _feature("North Beach", "natural", "beach", 3, 32.6805, -117.1801),
+        _feature("Ocean Beach", "natural", "beach", 4, 32.7500, -117.2520),
+    ]))
+    result = asyncio.run(locations.find_locations(32.7157, -117.1638, 15, COASTAL_SUNSET))
+    assert [place.name for place in result] == ["Central Beach", "Ocean Beach"]
+
+
+def _failing_for(tag, failure, features):
+    """Answer by tag, except that the request for one tag fails."""
+    def respond(request):
+        if request.url.params.get_list("osm_tag") != [tag]:
+            return _answer_by_tag(features)(request)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("upstream slow", request=request)
+        return httpx.Response(failure)
+    return respond
+
+
+@pytest.mark.parametrize("failure", [503, 429, "timeout"])
+def test_one_failed_tag_request_does_not_lose_the_others(monkeypatch, failure):
+    beach = _feature("Baker Beach", "natural", "beach", 1, 37.7936, -122.4837)
+    transport(monkeypatch, _failing_for("natural:cliff", failure, [beach]))
+    result = asyncio.run(locations.find_locations(37.7879, -122.4075, 15, COASTAL_SUNSET))
+    assert [place.name for place in result] == ["Baker Beach"]
+
+
+def test_a_failed_beach_request_is_a_provider_failure_not_an_empty_coast(monkeypatch):
+    viewpoint = _feature("City Viewpoint", "tourism", "viewpoint", 2, 37.79, -122.41)
+    transport(monkeypatch, _failing_for("natural:beach", 503, [viewpoint]))
+    with pytest.raises(UpstreamServiceError):
+        asyncio.run(locations.find_locations(37.7879, -122.4075, 15, COASTAL_SUNSET))
+
+
 def test_recommendation_ranks_places_beyond_the_ten_nearest(monkeypatch):
     # Fourteen nearer parks carry a notability tag (busier); the fifteenth is quiet.
     parks = [_feature(f"Park {i}", "leisure", "park", i, 23.5793 + i * 0.0005, 58.4025, {"wikidata": f"Q{i}"})

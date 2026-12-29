@@ -29,7 +29,11 @@ User-visible changes to Scout. Dates are when the change reached `main`.
 - A search with nothing in its radius says so. Near Muscat it no longer shows
   the bundled demo and claims the live providers were down.
 - Map points named like a company, a home, private property, a nude beach, a
-  lounge or a club are no longer offered as viewpoints or beaches.
+  lounge or a club are no longer offered as viewpoints or beaches, and neither
+  are viewpoints pinned inside an industrial estate.
+- One beach mapped under several names is listed once.
+- A night market or architecture at night searches for that, not for dark-sky
+  spots.
 - Recommendations rank up to 60 nearby places instead of the 10 nearest.
 
 ## 2026-11-30 (later)
