@@ -74,6 +74,21 @@ def test_night_sky_window_says_when_it_never_gets_dark(monkeypatch):
     assert any("does not get dark" in caveat for caveat in best["caveats"])
 
 
+@pytest.mark.parametrize(
+    "intent,night_sky",
+    [
+        ("portraits before the kids start school", False),
+        ("a good starting point for a hike", False),
+        ("gastronomy and street food", False),
+        ("photograph the stars", True),
+        ("astrophotography under the milky way", True),
+        ("a stargazing spot", True),
+    ],
+)
+def test_only_night_sky_words_ask_for_the_dark_hours(intent, night_sky):
+    assert (orchestration._infer_shot_type(intent) == ShotType.ASTRO) is night_sky
+
+
 def test_night_is_the_best_light_for_a_night_sky():
     location = LocationConditions(name="Peak", crowd_level=CrowdLevel.LOW, permit_required=False,
                                   accessibility_difficulty=0.1)

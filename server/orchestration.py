@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from datetime import date as date_type, datetime, timedelta, timezone
 from typing import Callable, Optional
 
@@ -301,8 +302,10 @@ async def score_window(
 # build_recommendation
 # ---------------------------------------------------------------------------
 
+# A night-sky shot moves the search to the dark hours, so these match as whole
+# words: "before the kids start school" must not read as "star".
+_NIGHT_SKY_WORDS = re.compile(r"\b(stars?|starry|stargazing|astro|astrophotography|milky way|night sky)\b")
 _SHOT_TYPE_KEYWORDS: dict[ShotType, list[str]] = {
-    ShotType.ASTRO: ["star", "astro", "milky way", "night sky"],
     ShotType.PORTRAIT: ["portrait", "headshot"],
     ShotType.WILDLIFE: ["wildlife", "bird", "animal"],
     ShotType.URBAN: ["urban", "street", "architecture", "skyline", "building"],
@@ -345,6 +348,8 @@ def _is_muscat_demo_request(latitude: float, longitude: float, intent: str, shot
 
 def _infer_shot_type(intent: str) -> ShotType:
     text = intent.lower()
+    if _NIGHT_SKY_WORDS.search(text):
+        return ShotType.ASTRO
     for shot_type, keywords in _SHOT_TYPE_KEYWORDS.items():
         if any(keyword in text for keyword in keywords):
             return shot_type
