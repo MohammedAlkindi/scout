@@ -390,6 +390,13 @@ test("says Scout is busy instead of waiting forever", async ({ page }) => {
 });
 
 test("links the licences of the map and weather data on every screen", async ({ page }) => {
+  // The line of credits must not make the first screen scroll on a laptop.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  await expect
+    .poll(() => page.locator(".content").evaluate((element) => element.scrollHeight - element.clientHeight))
+    .toBeLessThanOrEqual(0);
+
   await openFixtureScout(page);
   const credits = page.locator(".data-credits");
   const links: Array<[string, string]> = [

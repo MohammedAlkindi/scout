@@ -732,7 +732,7 @@ textarea {
 .content {
   min-width: 0;
   overflow-y: auto;
-  padding: var(--s6) var(--s6) var(--s7);
+  padding: var(--s6);
   scroll-padding-top: var(--s5);
 }
 
