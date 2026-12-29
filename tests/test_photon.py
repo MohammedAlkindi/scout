@@ -219,9 +219,12 @@ def test_a_failed_tag_request_fails_the_search_and_is_not_remembered(monkeypatch
         _feature("Jebel Peak", "natural", "peak", 2, 23.6000, 58.3900),
     ]
     refused = {"tourism:viewpoint"}
+    asked = []
 
     def respond(request):
-        if refused & set(request.url.params.get_list("osm_tag")):
+        tags = tuple(request.url.params.get_list("osm_tag"))
+        asked.append(tags)
+        if refused & set(tags):
             return httpx.Response(429)
         return _answer_by_tag(features)(request)
 
@@ -231,8 +234,13 @@ def test_a_failed_tag_request_fails_the_search_and_is_not_remembered(monkeypatch
 
     with pytest.raises(RateLimitedError):
         asyncio.run(orchestration._find_locations_cached(*search))
+    # A request for each kind of place: the summits came back, the viewpoints did not.
+    one_per_tag = [("natural:peak",), ("tourism:viewpoint",)]
+    assert sorted(asked) == one_per_tag
     refused.clear()
+    asked.clear()
     places = asyncio.run(orchestration._find_locations_cached(*search))
+    assert sorted(asked) == one_per_tag  # both asked again: neither answer was kept
     assert sorted(place.name for place in places) == ["Jebel Peak", "Lighthouse Point"]
 
 def test_recommendation_ranks_places_beyond_the_ten_nearest(monkeypatch):
