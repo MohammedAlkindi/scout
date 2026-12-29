@@ -40,6 +40,8 @@ User-visible changes to Scout. Dates are when the change reached `main`.
   values such as `nan`.
 - One dropped connection to the map service no longer fails a search or a
   destination lookup; the request is sent twice more before giving up.
+- A search that runs long shows the places the map service has already
+  returned, within 20 seconds, instead of failing.
 
 ## 2026-11-30 (later)
 

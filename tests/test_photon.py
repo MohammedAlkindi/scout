@@ -389,3 +389,78 @@ def test_same_place_mapped_twice_is_listed_once():
     assert ("De' Gosbaster", "N", 3) in names
     assert ("Monas Park", "W", 4) in names
     assert all(candidate.osm_type in ("N", "W") for candidate in candidates)
+
+
+def _beach_search_that_stalls(monkeypatch, stall):
+    """Beaches answer at once; the next request, for cliffs, stalls while `stalls` holds it."""
+    beaches = [_feature("Central Beach", "natural", "beach", 1, 32.6842, -117.1870)]
+    stalls, asked = [stall], []
+
+    async def respond(request):
+        tag = request.url.params["osm_tag"]
+        asked.append(tag)
+        if tag != "natural:beach" and stalls:
+            await stalls[0](request)
+        return _answer_by_tag(beaches)(request)
+
+    transport(monkeypatch, respond)
+    monkeypatch.setattr(config, "PHOTON_TIMEOUT_SECONDS", 0.2)
+    monkeypatch.setattr(config, "PHOTON_PLACES_TIMEOUT_SECONDS", 0.2, raising=False)
+    return beaches, stalls, asked
+
+
+async def _hang(request):
+    await asyncio.sleep(60)
+
+
+async def _read_timeout(request):
+    raise httpx.ReadTimeout("upstream slow", request=request)
+
+
+BEACH_SEARCH = (32.7157, -117.1638, 15, "beach")
+
+
+@pytest.mark.parametrize("stall", [_hang, _read_timeout], ids=["search deadline", "request timeout"])
+def test_a_search_out_of_time_shows_the_places_that_answered(monkeypatch, upstream_events, stall):
+    _beach_search_that_stalls(monkeypatch, stall)
+    places = asyncio.run(locations.find_locations(*BEACH_SEARCH))
+    assert [place.name for place in places] == ["Central Beach"]
+    assert upstream_events()[-1]["outcome"] == "partial"
+
+
+def test_an_unfinished_search_is_not_remembered(monkeypatch):
+    beaches, stalls, asked = _beach_search_that_stalls(monkeypatch, _hang)
+    monkeypatch.setattr(orchestration, "_locations_cache", TTLCache())
+
+    def search():
+        return sorted(place.name for place in asyncio.run(orchestration._find_locations_cached(*BEACH_SEARCH, 60)))
+
+    assert search() == ["Central Beach"]
+    stalls.clear()
+    beaches.append(_feature("Ocean Beach", "natural", "beach", 2, 32.7500, -117.2520))
+    assert search() == ["Central Beach", "Ocean Beach"]
+    asked.clear()
+    assert search() == ["Central Beach", "Ocean Beach"]
+    assert asked == []  # the finished search is remembered
+
+
+def test_a_search_out_of_time_with_nothing_to_show_does_not_claim_there_is_nothing(monkeypatch):
+    beaches, _, _ = _beach_search_that_stalls(monkeypatch, _hang)
+    beaches.clear()
+    with pytest.raises(UpstreamServiceError):
+        asyncio.run(locations.find_locations(*BEACH_SEARCH))
+
+
+def test_a_whole_search_may_take_longer_than_one_request(monkeypatch, upstream_events):
+    answer = _answer_by_tag([_feature("Central Beach", "natural", "beach", 1, 32.6842, -117.1870)])
+
+    async def respond(request):
+        await asyncio.sleep(0.15)
+        return answer(request)
+
+    transport(monkeypatch, respond)
+    monkeypatch.setattr(config, "PHOTON_TIMEOUT_SECONDS", 0.3)
+    monkeypatch.setattr(config, "PHOTON_PLACES_TIMEOUT_SECONDS", 5.0, raising=False)
+    places = asyncio.run(locations.find_locations(*BEACH_SEARCH))
+    assert [place.name for place in places] == ["Central Beach"]
+    assert upstream_events()[-1]["outcome"] == "success"

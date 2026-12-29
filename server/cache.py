@@ -54,7 +54,14 @@ class TTLCache(Generic[T]):
                 self._key_locks[key] = lock
             return lock
 
-    async def get_or_fetch(self, key: str, ttl_seconds: float, fetch: Callable[[], Awaitable[T]]) -> T:
+    async def get_or_fetch(
+        self,
+        key: str,
+        ttl_seconds: float,
+        fetch: Callable[[], Awaitable[T]],
+        keep: Callable[[T], bool] | None = None,
+    ) -> T:
+        """The fresh cached value, or `fetch`'s. A value `keep` rejects is returned, not stored."""
         cached = self._get_fresh(key)
         if cached is not None:
             return cached
@@ -67,7 +74,8 @@ class TTLCache(Generic[T]):
             if cached is not None:
                 return cached
             value = await fetch()
-            self._store[key] = _Entry(value=value, expires_at=time.monotonic() + ttl_seconds)
+            if keep is None or keep(value):
+                self._store[key] = _Entry(value=value, expires_at=time.monotonic() + ttl_seconds)
             return value
 
     def peek(self, key: str) -> T | None:

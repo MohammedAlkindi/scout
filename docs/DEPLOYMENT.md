@@ -55,7 +55,8 @@ Optional environment variables:
 | `SCOUT_LOCATIONS_PROVIDER` | `photon` (default) or `overpass` (optional legacy backend). |
 | `PHOTON_SEARCH_BASE_URL` | Origin search endpoint for `/api/destinations`; defaults to `https://photon.komoot.io/api/`. |
 | `PHOTON_BASE_URL` | Photon reverse endpoint; defaults to `https://photon.komoot.io/reverse`. |
-| `SCOUT_PHOTON_TIMEOUT_SECONDS` | Hard deadline and HTTP timeout for a Photon lookup; defaults to `10` seconds. |
+| `SCOUT_PHOTON_TIMEOUT_SECONDS` | HTTP timeout for each Photon request, and the deadline for a destination lookup; defaults to `10` seconds. |
+| `SCOUT_PHOTON_PLACES_TIMEOUT_SECONDS` | Deadline for a whole place search (one request per kind of place); defaults to `20` seconds. |
 | `SCOUT_PLACE_MEDIA` | `on` (default) or `off`. Looks up linked photos and opening hours for shortlisted places. |
 | `NOMINATIM_LOOKUP_URL` | Defaults to `https://nominatim.openstreetmap.org/lookup`. Scout sends at most one request a second, as Nominatim's policy requires, and caches results for a day. |
 | `WIKIDATA_API_URL`, `COMMONS_API_URL` | Defaults to the public Wikidata and Wikimedia Commons APIs. |
@@ -168,7 +169,7 @@ creating duplicates.
 
 The default backend is [Photon by Komoot](https://github.com/komoot/photon), a keyless OpenStreetMap geocoder whose reverse endpoint supports nearby principal-tag filters. Scout queries only the activity categories, validates coordinates/OSM identities, rejects results beyond the requested straight-line radius, deduplicates, and ranks the candidates with live Open-Meteo weather and calculated light windows. Missing fee, access, opening-hour and image fields stay unknown; the response identifies Photon and explains the coverage limits.
 
-Komoot allows reasonable project usage of the public endpoint, without an availability guarantee. Scout keeps the existing map cache (24 hours), outbound rate limits and a 10-second lookup deadline; one search sends at most three requests, one per searched tag. Do not use this public service for bulk extraction. OpenStreetMap contributors remain credited by the map and the response source note. Photon is an index of OSM, not an observation that a place is currently open.
+Komoot allows reasonable project usage of the public endpoint, without an availability guarantee. Scout keeps the existing map cache (24 hours), outbound rate limits, a 10-second request timeout and a 20-second search deadline; one search sends at most three requests, one per searched tag. Do not use this public service for bulk extraction. OpenStreetMap contributors remain credited by the map and the response source note. Photon is an index of OSM, not an observation that a place is currently open.
 
 `SCOUT_LOCATIONS_PROVIDER=overpass` retains the legacy Overpass backend for explicitly configured deployments. Its optional endpoints, retry settings and cooldowns above apply only to that backend. Genuine provider outages retain the explicitly labeled Muscat demo fallback; outside demo-eligible requests the API returns structured errors.
 

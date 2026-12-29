@@ -177,6 +177,8 @@ Scout intentionally narrows Overpass queries before sending them:
   useful user-facing recommendations
 - multi-category intents are searched as focused tag groups instead of one
   large union query
+- with Photon (the default), a search has 20 seconds; if they run out after
+  some places have arrived, those are returned and not cached
 
 Query parameters:
 

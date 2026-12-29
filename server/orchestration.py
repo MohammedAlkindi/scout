@@ -207,6 +207,8 @@ async def _find_locations_cached(
         key,
         config.LOCATIONS_CACHE_TTL_SECONDS,
         lambda: locations_service.find_locations(latitude, longitude, radius_miles, intent, limit),
+        # A search that ran out of time is shown once and asked again next time.
+        keep=lambda places: not isinstance(places, locations_service.PartialPlaces),
     )
 
 

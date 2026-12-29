@@ -38,6 +38,8 @@ LOCATIONS_PROVIDER = os.environ.get("SCOUT_LOCATIONS_PROVIDER", "photon")
 PHOTON_BASE_URL = os.environ.get("PHOTON_BASE_URL", "https://photon.komoot.io/reverse")
 PHOTON_SEARCH_BASE_URL = os.environ.get("PHOTON_SEARCH_BASE_URL", "https://photon.komoot.io/api/")
 PHOTON_TIMEOUT_SECONDS = _env_float("SCOUT_PHOTON_TIMEOUT_SECONDS", 10.0)
+# A place search sends one request per kind of place, so it has longer in all.
+PHOTON_PLACES_TIMEOUT_SECONDS = _env_float("SCOUT_PHOTON_PLACES_TIMEOUT_SECONDS", 20.0)
 
 OVERPASS_BASE_URL = os.environ.get("OVERPASS_BASE_URL", "https://overpass.private.coffee/api/interpreter")
 OVERPASS_BASE_URLS = _env_csv(

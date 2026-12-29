@@ -189,6 +189,10 @@ class LocationCandidate:
     osm_type: Optional[str] = None
 
 
+class PartialPlaces(list[LocationCandidate]):
+    """Places from a search that ran out of time: shown, but not to be cached."""
+
+
 _CLIFF_WORD = re.compile(r"\bcliffs?\b")
 
 
@@ -751,22 +755,29 @@ async def _find_photon_locations(lat: float, lng: float, radius_miles: float, in
         ("limit", _PHOTON_RESULTS_PER_TAG), ("lang", "en"),
     ]
     started = perf_counter()
+    features: list = []
+    cut_short: Optional[Exception] = None
     try:
-        async with asyncio.timeout(config.PHOTON_TIMEOUT_SECONDS):
-            async with httpx.AsyncClient(timeout=config.PHOTON_TIMEOUT_SECONDS) as client:
-                features: list = []
-                # One at a time on one kept connection: the public server
-                # answers one address about once a second, so sending them
-                # together saves no time and opens a connection for each.
-                for key, value in profile.tags:
-                    response = await _ask_photon(
-                        client, config.PHOTON_BASE_URL, [*params, ("osm_tag", f"{key}:{value}")], started, "photon")
-                    response.raise_for_status()
-                    data = response.json()
-                    if not isinstance(data, dict) or not isinstance(data.get("features"), list):
-                        raise ValueError("expected feature collection")
-                    features.extend(data["features"])
-                candidates = _photon_candidates(lat, lng, radius_miles, list(profile.tags), {"features": features}, profile)
+        async with httpx.AsyncClient(timeout=config.PHOTON_TIMEOUT_SECONDS) as client:
+            try:
+                async with asyncio.timeout(config.PHOTON_PLACES_TIMEOUT_SECONDS):
+                    # One at a time on one kept connection: the public server
+                    # answers one address about once a second, so sending them
+                    # together saves no time and opens a connection for each.
+                    for key, value in profile.tags:
+                        response = await _ask_photon(
+                            client, config.PHOTON_BASE_URL, [*params, ("osm_tag", f"{key}:{value}")], started, "photon")
+                        response.raise_for_status()
+                        data = response.json()
+                        if not isinstance(data, dict) or not isinstance(data.get("features"), list):
+                            raise ValueError("expected feature collection")
+                        features.extend(data["features"])
+            except (httpx.TimeoutException, TimeoutError) as exc:
+                cut_short = exc
+        candidates = _photon_candidates(lat, lng, radius_miles, list(profile.tags), {"features": features}, profile)
+        # Out of time with nothing to show is a failure, not "nothing here".
+        if cut_short is not None and not candidates:
+            raise cut_short
     except httpx.HTTPStatusError as exc:
         outcome = "rate_limited" if exc.response.status_code == 429 else "http_error"
         record_upstream_call("photon", outcome, round((perf_counter() - started) * 1000), exc.response.status_code)
@@ -779,6 +790,9 @@ async def _find_photon_locations(lat: float, lng: float, radius_miles: float, in
     except (httpx.HTTPError, ValueError, UpstreamServiceError) as exc:
         record_upstream_call("photon", "error", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
         raise UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE) from exc
+    if cut_short is not None:
+        record_upstream_call("photon", "partial", round((perf_counter() - started) * 1000), error_type=type(cut_short).__name__)
+        return PartialPlaces(candidates[:limit])
     record_upstream_call("photon", "success", round((perf_counter() - started) * 1000), response.status_code)
     if not candidates:
         raise NoCandidatesFoundError(_no_candidates_message(profile))
