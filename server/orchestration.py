@@ -713,7 +713,9 @@ async def build_recommendation(
     try:
         candidates = await _find_locations_cached(latitude, longitude, radius_miles, intent, RANKING_CANDIDATE_LIMIT)
         conditions = await _fetch_conditions_cached(latitude, longitude)
-    except (NoCandidatesFoundError, RateLimitedError, UpstreamServiceError) as exc:
+    except (RateLimitedError, UpstreamServiceError) as exc:
+        # Only a provider that failed: "nothing in this radius" is an answer,
+        # and goes to the caller as one.
         if _is_muscat_demo_request(latitude, longitude, intent, resolved_shot_type):
             logger.warning(
                 "recommendation_demo_fallback lat=%.3f lng=%.3f reason=%s",

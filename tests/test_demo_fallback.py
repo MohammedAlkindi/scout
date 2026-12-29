@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from server import orchestration
-from server.errors import UpstreamServiceError
+from server.errors import NoCandidatesFoundError, UpstreamServiceError
 from server.services.scorer import ShotType
 from server.services.travel_styles import TravelStyle
 
@@ -46,6 +46,22 @@ def test_non_demo_request_does_not_hide_provider_failure(monkeypatch: pytest.Mon
                 "quiet portrait location with soft light",
                 15.0,
                 ShotType.PORTRAIT,
+            )
+        )
+
+
+def test_an_empty_search_says_so_instead_of_showing_the_demo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The providers answered; they just had nothing in the radius."""
+
+    async def nothing_found(*args: object, **kwargs: object) -> object:
+        raise NoCandidatesFoundError("No named beach or coast viewpoint found within this radius.")
+
+    monkeypatch.setattr(orchestration, "_find_locations_cached", nothing_found)
+
+    with pytest.raises(NoCandidatesFoundError, match="beach"):
+        asyncio.run(
+            orchestration.build_recommendation(
+                23.56, 58.38, "sunset landscape near the coast", 2.0, ShotType.LANDSCAPE
             )
         )
 

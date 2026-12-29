@@ -111,7 +111,7 @@ _ERROR_META: dict[type, dict[str, object]] = {
     NoCandidatesFoundError: {
         "code": "no_candidates",
         "retryable": True,
-        "recovery_hint": "Try a wider radius or choose a different activity such as coastal sunset or quiet portrait.",
+        "recovery_hint": "Try a wider radius or choose a different activity.",
     },
     RateLimitedError: {
         "code": "rate_limited",
