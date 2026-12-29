@@ -143,6 +143,26 @@ def test_coastal_search_returns_only_places_on_the_coast(monkeypatch):
     assert sorted(place.name for place in result) == ["Baker Beach", "Baker Beach Overlook"]
 
 
+def test_a_beach_that_is_not_a_place_does_not_make_a_coast(monkeypatch):
+    transport(monkeypatch, _answer_by_tag([
+        _feature("Private Beach", "natural", "beach", 1, 37.8060, -122.4500),
+        _feature("Hillside Overlook", "tourism", "viewpoint", 2, 37.8065, -122.4500),
+    ]))
+    with pytest.raises(NoCandidatesFoundError, match="coast"):
+        asyncio.run(locations.find_locations(37.7879, -122.4075, 15, COASTAL_SUNSET))
+
+
+@pytest.mark.parametrize("intent", ["coastal cliffs", "sea cliffs", "cliffs by the ocean"])
+def test_sea_cliffs_need_no_mapped_beach(monkeypatch, intent):
+    transport(monkeypatch, _answer_by_tag([
+        _feature("Cliffs of Moher", "natural", "cliff", 1, 52.9715, -9.4309),
+        _feature("O'Brien's Tower Viewpoint", "tourism", "viewpoint", 2, 52.9719, -9.4305),
+        _feature("Inland Viewpoint", "tourism", "viewpoint", 3, 52.9715, -9.3000),
+    ]))
+    result = asyncio.run(locations.find_locations(52.9715, -9.4309, 15, intent))
+    assert sorted(place.name for place in result) == ["Cliffs of Moher", "O'Brien's Tower Viewpoint"]
+
+
 def test_coastal_search_with_no_coast_nearby_says_so(monkeypatch):
     transport(monkeypatch, _answer_by_tag([_feature("City Viewpoint", "tourism", "viewpoint", 1, 37.79, -122.41)]))
     with pytest.raises(NoCandidatesFoundError, match="coast"):

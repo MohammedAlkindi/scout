@@ -59,12 +59,14 @@ class _SearchProfile:
 
     words: re.Pattern[str]
     tags: tuple[Tag, ...]
-    # Only beaches, and viewpoints or cliffs beside one.
+    # Only places that show the coast, and viewpoints or cliffs beside one.
     coast_only: bool = False
     # A lounge with a view is a real skyline spot; elsewhere it is just a bar.
     venues_ok: bool = False
     # Searches dark places, so the light to offer is the dark hours.
     night_sky: bool = False
+    # The kinds of place that show where the coast is.
+    coast_marks: frozenset[str] = frozenset({"beach"})
 
 
 def _profile(
@@ -183,9 +185,16 @@ class LocationCandidate:
     osm_type: Optional[str] = None
 
 
+_CLIFF_WORD = re.compile(r"\bcliffs?\b")
+
+
 def _profile_for_intent(intent: str) -> _SearchProfile:
     text = intent.lower()
-    return next((profile for profile in _SEARCH_PROFILES if profile.words.search(text)), _DEFAULT_PROFILE)
+    profile = next((profile for profile in _SEARCH_PROFILES if profile.words.search(text)), _DEFAULT_PROFILE)
+    # "Sea cliffs": the cliff asked for shows the coast itself, with or without a beach.
+    if profile.coast_only and _CLIFF_WORD.search(text):
+        return replace(profile, coast_marks=profile.coast_marks | {"coastal cliff"})
+    return profile
 
 
 def searches_for_night_sky(intent: str) -> bool:
@@ -601,19 +610,20 @@ def _is_not_a_place(candidate: LocationCandidate, profile: _SearchProfile) -> bo
 
 
 def _suitable(candidates: list[LocationCandidate], profile: _SearchProfile) -> list[LocationCandidate]:
-    """Keep places on the coast for a coastal search, and drop points that are not places."""
+    """Drop points that are not places, then keep a coastal search on the coast."""
+    candidates = [candidate for candidate in candidates if not _is_not_a_place(candidate, profile)]
     if profile.coast_only:
-        beaches = [candidate for candidate in candidates if candidate.terrain_type == "beach"]
+        marks = [candidate for candidate in candidates if candidate.terrain_type in profile.coast_marks]
         candidates = [
             candidate for candidate in candidates
-            if candidate.terrain_type == "beach"
+            if candidate.terrain_type in profile.coast_marks
             or any(
-                _haversine_miles(beach.latitude, beach.longitude, candidate.latitude, candidate.longitude)
+                _haversine_miles(mark.latitude, mark.longitude, candidate.latitude, candidate.longitude)
                 <= _ON_THE_COAST_MILES
-                for beach in beaches
+                for mark in marks
             )
         ]
-    return [candidate for candidate in candidates if not _is_not_a_place(candidate, profile)]
+    return candidates
 
 
 def _photon_candidates(
