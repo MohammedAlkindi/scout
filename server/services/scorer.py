@@ -101,6 +101,9 @@ class LocationConditions:
     # penalty) for callers with no origin to measure from, e.g. score_window
     # scoring a bare lat/lng with no "searcher" in the picture.
     distance_miles: float = 0.0
+    # False where flat light suits the subject (falls, woodland), so an
+    # overcast sky costs nothing beyond the weather component.
+    sky_is_the_shot: bool = True
 
 
 @dataclass(frozen=True)
@@ -183,7 +186,9 @@ def _cloud_factor(cloud_cover_pct: float, phase: LightPhase, shot_type: ShotType
     return 1.0
 
 
-def _bad_weather_factor(weather: WeatherSnapshot, phase: LightPhase, shot_type: ShotType) -> float:
+def _bad_weather_factor(
+    weather: WeatherSnapshot, phase: LightPhase, shot_type: ShotType, sky_is_the_shot: bool
+) -> float:
     """What rain, fog, a gale or cloud leave of the whole match; 1 in fair weather.
 
     The weather component is only 30% of the blend, so on its own a storm over
@@ -192,9 +197,8 @@ def _bad_weather_factor(weather: WeatherSnapshot, phase: LightPhase, shot_type: 
     rain = max(0.0, min(1.0, (weather.precipitation_probability_pct - 30.0) / 70.0))  # from 30% to 100%
     fog = max(0.0, min(1.0, (5.0 - weather.visibility_miles) / 5.0))  # from 5 miles down to 0
     gale = max(0.0, min(1.0, (weather.wind_speed_mph - 25.0) / 20.0))  # from 25 to 45 mph
-    return (1.0 - 0.4 * rain) * (1.0 - 0.3 * fog) * (1.0 - 0.2 * gale) * _cloud_factor(
-        weather.cloud_cover_pct, phase, shot_type
-    )
+    cloud = _cloud_factor(weather.cloud_cover_pct, phase, shot_type) if sky_is_the_shot else 1.0
+    return (1.0 - 0.4 * rain) * (1.0 - 0.3 * fog) * (1.0 - 0.2 * gale) * cloud
 
 
 # A short walk or drive costs nothing extra; beyond that, farther candidates
@@ -256,7 +260,7 @@ def _explain(
         parts.append(f"{weather.precipitation_probability_pct:.0f}% chance of precipitation")
     if weather.visibility_miles < 5:
         parts.append(f"visibility is poor ({weather.visibility_miles:.0f} mi)")
-    if _bad_weather_factor(weather, light.phase, shot_type) < 0.9:
+    if _bad_weather_factor(weather, light.phase, shot_type, location.sky_is_the_shot) < 0.9:
         parts.append("bad weather lowers the score")
 
     if location.crowd_level != CrowdLevel.LOW:
@@ -286,7 +290,7 @@ def score_window(
         + weather_score * weights.weather
         + crowd_score * weights.crowd
         + access_score * weights.access
-    ) * _bad_weather_factor(weather, light.phase, shot_type)
+    ) * _bad_weather_factor(weather, light.phase, shot_type, location.sky_is_the_shot)
 
     breakdown = ScoreBreakdown(
         light=round(light_score, 1),

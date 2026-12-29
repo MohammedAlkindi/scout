@@ -63,6 +63,7 @@ def rank_places(
             permit_required=candidate.permit_required,
             accessibility_difficulty=candidate.accessibility_difficulty,
             distance_miles=candidate.distance_miles,
+            sky_is_the_shot=candidate.terrain_type not in ("waterfall", "forest"),
         )
         best: Optional[RankedPlace] = None
         for context in contexts:

@@ -1,7 +1,12 @@
 """Unit tests for server.services.scorer."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
+from server.services.golden_hour import TimeWindow
+from server.services.locations import LocationCandidate
+from server.services.ranking import WindowContext, rank_places
 from server.services.scorer import (
     DEFAULT_WEIGHTS,
     CrowdLevel,
@@ -154,6 +159,28 @@ def test_full_cloud_cannot_score_high_when_the_sky_is_the_shot(shot_type, phase,
                           make_weather(cloud_cover_pct=100.0), shot_type)
 
     assert result.score <= at_most
+
+
+@pytest.mark.parametrize("terrain", ["waterfall", "forest"])
+def test_overcast_costs_a_waterfall_or_a_forest_less_than_a_beach(terrain) -> None:
+    # Flat light suits falls and woodland; only the sky-facing place is marked down.
+    def place(terrain_type):
+        return LocationCandidate(
+            name=terrain_type, latitude=23.6, longitude=58.4, distance_miles=1.0, terrain_type=terrain_type,
+            accessibility_notes="", accessibility_difficulty=0.1, permit_required=False, permit_notes=None,
+            crowd_level=CrowdLevel.LOW, osm_id=1, image_url=None, image_attribution=None,
+        )
+
+    start = datetime(2026, 1, 1, 13, tzinfo=timezone.utc)
+    context = WindowContext(
+        window=TimeWindow(start=start, end=start + timedelta(minutes=40)),
+        light=WindowLightContext(phase=LightPhase.GOLDEN_HOUR),
+        weather=make_weather(cloud_cover_pct=100.0),
+    )
+    ranked = rank_places([place("beach"), place(terrain)], [context], ShotType.LANDSCAPE)
+    scores = {item.candidate.terrain_type: item.result.score for item in ranked}
+
+    assert scores[terrain] > scores["beach"]
 
 
 def test_overcast_does_not_lower_a_portrait() -> None:
