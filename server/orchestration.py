@@ -49,7 +49,7 @@ from server.services import locations as locations_service
 from server.services import place_media as place_media_service
 from server.services import weather as weather_service
 from server.services.golden_hour import GoldenHourResult, SolarEvent, TimeWindow as GHTimeWindow, classify_window
-from server.services.locations import LocationCandidate
+from server.services.locations import NIGHT_SKY_WORDS, LocationCandidate
 from server.services.ranking import RankedPlace, WindowContext, rank_places
 from server.services.scorer import (
     CrowdLevel,
@@ -304,7 +304,7 @@ async def score_window(
 
 # A night-sky shot moves the search to the dark hours, so these match as whole
 # words: "before the kids start school" must not read as "star".
-_NIGHT_SKY_WORDS = re.compile(r"\b(stars?|starry|stargazing|astro|astrophotography|milky way|night sky)\b")
+_NIGHT_SKY_WORDS = re.compile(rf"\b(?:{NIGHT_SKY_WORDS})\b")
 _SHOT_TYPE_KEYWORDS: dict[ShotType, list[str]] = {
     ShotType.PORTRAIT: ["portrait", "headshot"],
     ShotType.WILDLIFE: ["wildlife", "bird", "animal"],

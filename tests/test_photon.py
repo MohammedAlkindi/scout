@@ -180,31 +180,29 @@ def test_one_stretch_of_sand_does_not_fill_the_results(monkeypatch):
     assert [place.name for place in result] == ["Central Beach", "Ocean Beach"]
 
 
-def _failing_for(tag, failure, features):
-    """Answer by tag, except that the request for one tag fails."""
+def test_a_failed_tag_request_fails_the_search_and_is_not_remembered(monkeypatch):
+    # Half an answer must not stand for a day: with the viewpoint request
+    # refused, "scenic viewpoint" would be summits only until the cache expired.
+    features = [
+        _feature("Lighthouse Point", "tourism", "viewpoint", 1, 23.5900, 58.3850),
+        _feature("Jebel Peak", "natural", "peak", 2, 23.6000, 58.3900),
+    ]
+    refused = {"tourism:viewpoint"}
+
     def respond(request):
-        if request.url.params.get_list("osm_tag") != [tag]:
-            return _answer_by_tag(features)(request)
-        if failure == "timeout":
-            raise httpx.ReadTimeout("upstream slow", request=request)
-        return httpx.Response(failure)
-    return respond
+        if refused & set(request.url.params.get_list("osm_tag")):
+            return httpx.Response(429)
+        return _answer_by_tag(features)(request)
 
+    transport(monkeypatch, respond)
+    monkeypatch.setattr(orchestration, "_locations_cache", TTLCache())
+    search = (23.5880, 58.3829, 15, "scenic viewpoint for landscape photography", 60)
 
-@pytest.mark.parametrize("failure", [503, 429, "timeout"])
-def test_one_failed_tag_request_does_not_lose_the_others(monkeypatch, failure):
-    beach = _feature("Baker Beach", "natural", "beach", 1, 37.7936, -122.4837)
-    transport(monkeypatch, _failing_for("natural:cliff", failure, [beach]))
-    result = asyncio.run(locations.find_locations(37.7879, -122.4075, 15, COASTAL_SUNSET))
-    assert [place.name for place in result] == ["Baker Beach"]
-
-
-def test_a_failed_beach_request_is_a_provider_failure_not_an_empty_coast(monkeypatch):
-    viewpoint = _feature("City Viewpoint", "tourism", "viewpoint", 2, 37.79, -122.41)
-    transport(monkeypatch, _failing_for("natural:beach", 503, [viewpoint]))
-    with pytest.raises(UpstreamServiceError):
-        asyncio.run(locations.find_locations(37.7879, -122.4075, 15, COASTAL_SUNSET))
-
+    with pytest.raises(RateLimitedError):
+        asyncio.run(orchestration._find_locations_cached(*search))
+    refused.clear()
+    places = asyncio.run(orchestration._find_locations_cached(*search))
+    assert sorted(place.name for place in places) == ["Jebel Peak", "Lighthouse Point"]
 
 def test_recommendation_ranks_places_beyond_the_ten_nearest(monkeypatch):
     # Fourteen nearer parks carry a notability tag (busier); the fifteenth is quiet.

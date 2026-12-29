@@ -83,6 +83,12 @@ def test_night_sky_window_says_when_it_never_gets_dark(monkeypatch):
         ("photograph the stars", True),
         ("astrophotography under the milky way", True),
         ("a stargazing spot", True),
+        ("stargaze away from town", True),
+        ("an astronomy evening", True),
+        ("an astrophoto session", True),
+        ("startrails over the fort", True),
+        ("star trails over the fort", True),
+        ("night photography in a dark sky park", True),
     ],
 )
 def test_only_night_sky_words_ask_for_the_dark_hours(intent, night_sky):

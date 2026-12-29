@@ -61,6 +61,14 @@ def test_night_alone_does_not_outrank_a_named_activity(intent, tag) -> None:
     assert tag in _tags_for_intent(intent)
 
 
+@pytest.mark.parametrize(
+    "intent",
+    ["night photography in a dark sky park", "stargaze away from town", "startrails over the fort", "astronomy night"],
+)
+def test_night_sky_wording_searches_for_dark_places(intent) -> None:
+    assert ("natural", "peak") in _tags_for_intent(intent)
+
+
 def test_triggers_match_whole_words_only() -> None:
     # "search" is not "sea", "surface" is not "surf".
     assert ("natural", "beach") not in _tags_for_intent("search for a textured surface")
