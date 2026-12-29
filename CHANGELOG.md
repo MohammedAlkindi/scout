@@ -38,8 +38,8 @@ User-visible changes to Scout. Dates are when the change reached `main`.
 - Recommendations rank up to 60 nearby places instead of the 10 nearest.
 - `/api/locations` refuses a radius above 100 miles, a limit above 60 and
   values such as `nan`.
-- One dropped connection to the map service no longer fails a search; the
-  request is sent twice more before giving up.
+- One dropped connection to the map service no longer fails a search or a
+  destination lookup; the request is sent twice more before giving up.
 
 ## 2026-11-30 (later)
 

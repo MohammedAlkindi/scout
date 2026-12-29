@@ -722,7 +722,9 @@ def _drop_same_place_duplicates(candidates: list[LocationCandidate]) -> list[Loc
 _PHOTON_RETRY_PAUSES = (0.5, 1.0)
 
 
-async def _ask_photon(client: httpx.AsyncClient, params: list[tuple[str, object]], started: float) -> httpx.Response:
+async def _ask_photon(
+    client: httpx.AsyncClient, url: str, params: list[tuple[str, object]], started: float, provider: str
+) -> httpx.Response:
     """One Photon request, sent again only if the connection itself fails.
 
     An error status is an answer, and a timeout has already used the time, so
@@ -730,11 +732,11 @@ async def _ask_photon(client: httpx.AsyncClient, params: list[tuple[str, object]
     """
     for pause in (*_PHOTON_RETRY_PAUSES, None):
         try:
-            return await client.get(config.PHOTON_BASE_URL, params=params, headers={"User-Agent": config.HTTP_USER_AGENT})
+            return await client.get(url, params=params, headers={"User-Agent": config.HTTP_USER_AGENT})
         except (httpx.NetworkError, httpx.RemoteProtocolError) as exc:
             if pause is None:
                 raise
-            record_upstream_call("photon", "retry", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
+            record_upstream_call(provider, "retry", round((perf_counter() - started) * 1000), error_type=type(exc).__name__)
             await asyncio.sleep(pause)
 
 
@@ -757,7 +759,8 @@ async def _find_photon_locations(lat: float, lng: float, radius_miles: float, in
                 # answers one address about once a second, so sending them
                 # together saves no time and opens a connection for each.
                 for key, value in profile.tags:
-                    response = await _ask_photon(client, [*params, ("osm_tag", f"{key}:{value}")], started)
+                    response = await _ask_photon(
+                        client, config.PHOTON_BASE_URL, [*params, ("osm_tag", f"{key}:{value}")], started, "photon")
                     response.raise_for_status()
                     data = response.json()
                     if not isinstance(data, dict) or not isinstance(data.get("features"), list):
@@ -849,8 +852,8 @@ async def search_destinations(query: str) -> list[dict]:
         try:
             async with asyncio.timeout(config.PHOTON_TIMEOUT_SECONDS):
                 async with httpx.AsyncClient(timeout=config.PHOTON_TIMEOUT_SECONDS) as client:
-                    response = await client.get(config.PHOTON_SEARCH_BASE_URL,
-                        params={"q": query, "limit": 12, "lang": "en"}, headers={"User-Agent": config.HTTP_USER_AGENT})
+                    response = await _ask_photon(client, config.PHOTON_SEARCH_BASE_URL,
+                        [("q", query), ("limit", 12), ("lang", "en")], started, "photon_search")
                     response.raise_for_status()
                     data = response.json()
             if not isinstance(data, dict) or not isinstance(data.get("features"), list):

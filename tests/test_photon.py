@@ -125,6 +125,23 @@ def test_a_connection_that_stays_down_names_the_failure(monkeypatch, upstream_ev
     assert upstream_events()[-1].get("error_type") == "ConnectError"
 
 
+def test_a_dropped_connection_is_asked_again_for_a_destination(monkeypatch, upstream_events):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200, json={"features": []})
+
+    transport(monkeypatch, respond)
+    monkeypatch.setattr(locations, "_PHOTON_RETRY_PAUSES", (0, 0))
+    monkeypatch.setattr(locations, "_destination_cache", TTLCache())
+    assert asyncio.run(locations.search_destinations("Muscat")) == []
+    assert [(event["provider"], event["outcome"]) for event in upstream_events()] == [
+        ("photon_search", "retry"), ("photon_search", "success")]
+
+
 def test_tag_requests_are_sent_one_at_a_time(monkeypatch):
     sent = open_now = most_open = 0
 
