@@ -163,6 +163,17 @@ def test_sea_cliffs_need_no_mapped_beach(monkeypatch, intent):
     assert sorted(place.name for place in result) == ["Cliffs of Moher", "O'Brien's Tower Viewpoint"]
 
 
+def test_only_a_name_that_is_just_a_home_is_dropped(monkeypatch):
+    # "بيت" (house) was seen live in Muscat; Cliff House is a San Francisco landmark.
+    transport(monkeypatch, _answer_by_tag([
+        _feature("Cliff House", "tourism", "viewpoint", 1, 37.7785, -122.5137),
+        _feature("بيت", "tourism", "viewpoint", 2, 37.7781, -122.5130),
+        _feature("My Home", "tourism", "viewpoint", 3, 37.7782, -122.5131),
+    ]))
+    result = asyncio.run(locations.find_locations(37.7749, -122.4194, 15, "scenic viewpoint"))
+    assert [place.name for place in result] == ["Cliff House"]
+
+
 def test_coastal_search_with_no_coast_nearby_says_so(monkeypatch):
     transport(monkeypatch, _answer_by_tag([_feature("City Viewpoint", "tourism", "viewpoint", 1, 37.79, -122.41)]))
     with pytest.raises(NoCandidatesFoundError, match="coast"):

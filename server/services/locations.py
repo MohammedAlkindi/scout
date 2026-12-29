@@ -130,9 +130,11 @@ _DEFAULT_PROFILE = _profile("", _VIEWPOINT, _PARK)
 # viewpoints or beaches (seen live in Muscat and San Francisco), private
 # property, and nude beaches.
 _NOT_A_PLACE_NAME = re.compile(
-    r"\b(?:l\.?l\.?c|ltd|inc|trading|private|home|house|nudist|naturist|clothing[ -]optional|بيت|منزل|شركة|مؤسسة)\b",
+    r"\b(?:l\.?l\.?c|ltd|inc|trading|private|nudist|naturist|clothing[ -]optional|شركة|مؤسسة)\b",
     re.IGNORECASE,
 )
+# A home, when a word for one is the whole name; "Cliff House" is a landmark.
+_HOME_NAME = re.compile(r"(?:(?:my|our|the) )?(?:home|house)|(?:ال)?(?:بيت|منزل)(?:ي|نا)?", re.IGNORECASE)
 # Bars and members' clubs.
 _VENUE_NAME = re.compile(r"\b(?:lounge|club)\b", re.IGNORECASE)
 _BARE_POINT_KINDS = frozenset({"scenic viewpoint", "beach", "coastal cliff"})
@@ -604,7 +606,7 @@ async def _find_overpass_locations(
 def _is_not_a_place(candidate: LocationCandidate, profile: _SearchProfile) -> bool:
     if candidate.terrain_type not in _BARE_POINT_KINDS:
         return False
-    if _NOT_A_PLACE_NAME.search(candidate.name):
+    if _NOT_A_PLACE_NAME.search(candidate.name) or _HOME_NAME.fullmatch(candidate.name.strip()):
         return True
     return not profile.venues_ok and _VENUE_NAME.search(candidate.name) is not None
 
