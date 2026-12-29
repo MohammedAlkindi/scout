@@ -227,8 +227,10 @@ message.
 The API emits structured telemetry for HTTP requests, upstream calls, expected
 Scout errors, and recommendations. Recommendation telemetry stores shot type,
 result count, elapsed time, demo-mode usage, score, radius bucket, and coarse
-coordinate bucket. It does not log raw provider payloads, raw intent text,
-precise coordinates, or credentials. httpx's own request lines are kept out
+coordinate bucket. Scout's own log lines hold no raw provider payloads, raw
+intent text, precise coordinates, or credentials. The web server's access log
+does keep the query string of `GET /api/locations` and `GET /api/conditions`;
+the page sends its coordinates in a `POST` body instead. httpx's own request lines are kept out
 (its logger is at `WARNING`), because provider URLs carry coordinates; a
 failed upstream call records its exception class, never its message. `GET /api/diagnostics` exposes the
 process-local counters and recent events only when `SCOUT_DIAGNOSTICS=on`; it
