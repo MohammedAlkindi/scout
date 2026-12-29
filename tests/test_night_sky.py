@@ -103,6 +103,12 @@ def test_night_sky_window_says_when_it_never_gets_dark(monkeypatch):
         ("night photography away from town", True),
         ("night market food stalls", False),
         ("night street photography", False),
+        ("Star Ferry waterfront", False),
+        ("5 star hotel rooftop skyline", False),
+        ("5 stars hotel rooftop skyline", False),
+        ("star gazing away from town", True),
+        ("star photography in the desert", True),
+        ("shooting star over the dunes", True),
     ],
 )
 def test_only_night_sky_words_ask_for_the_dark_hours(intent, night_sky):

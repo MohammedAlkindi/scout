@@ -88,9 +88,11 @@ _STARGAZING: tuple[Tag, ...] = (_PEAK, _VIEWPOINT, _RESERVE)
 # The words that mean a night sky. Shot-type inference uses them too, so a
 # search and its light windows always agree. "Dark skies" alone is weather and
 # "Meteor Crater" is a place, so those need the word that settles it.
+# "star" alone is more often a name or a rating (Star Ferry, a 5 star hotel).
 NIGHT_SKY_WORDS = (
-    r"astro\w*|stars?|starry|star[ -]?trails?|stargaz\w*|milky way|night[ -]sky"
-    r"|dark[ -]sky (?:park|reserve|preserve|site|area)s?|meteor showers?|meteors"
+    r"astro\w*|(?<!\d[ -])stars|starry|star[ -]?(?:gaz\w*|trails?|watch\w*)"
+    r"|star[ -](?:photo\w*|shots?|viewing|reflections?)|(?:shooting|falling) star"
+    r"|milky way|night[ -]sky|dark[ -]sky (?:park|reserve|preserve|site|area)s?|meteor showers?|meteors"
 )
 
 # Checked in order and the first match wins, so specific activities come before

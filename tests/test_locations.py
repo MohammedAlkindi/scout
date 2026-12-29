@@ -85,6 +85,17 @@ def test_weather_and_place_names_are_not_night_sky(intent, tag) -> None:
     assert (("leisure", "nature_reserve") in tags) is (tag == ("leisure", "nature_reserve"))
 
 
+@pytest.mark.parametrize(
+    "intent,tags",
+    [
+        ("Star Ferry waterfront", [("natural", "water"), ("natural", "beach")]),
+        ("5 star hotel rooftop skyline", [("tourism", "viewpoint")]),
+    ],
+)
+def test_a_name_or_rating_with_star_keeps_its_own_search(intent, tags) -> None:
+    assert _tags_for_intent(intent) == tags
+
+
 def test_triggers_match_whole_words_only() -> None:
     # "search" is not "sea", "surface" is not "surf".
     assert ("natural", "beach") not in _tags_for_intent("search for a textured surface")
