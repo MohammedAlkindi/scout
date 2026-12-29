@@ -89,6 +89,9 @@ def test_night_sky_window_says_when_it_never_gets_dark(monkeypatch):
         ("startrails over the fort", True),
         ("star trails over the fort", True),
         ("night photography in a dark sky park", True),
+        ("moody seascape with dark skies", False),
+        ("Meteor Crater at sunset", False),
+        ("photograph a meteor shower", True),
     ],
 )
 def test_only_night_sky_words_ask_for_the_dark_hours(intent, night_sky):

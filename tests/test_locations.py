@@ -69,6 +69,22 @@ def test_night_sky_wording_searches_for_dark_places(intent) -> None:
     assert ("natural", "peak") in _tags_for_intent(intent)
 
 
+@pytest.mark.parametrize(
+    "intent,tag",
+    [
+        ("moody seascape with dark skies", ("natural", "beach")),
+        ("Meteor Crater at sunset", ("tourism", "viewpoint")),
+        ("photograph a meteor shower", ("leisure", "nature_reserve")),
+        ("watch for meteors away from town", ("leisure", "nature_reserve")),
+    ],
+)
+def test_weather_and_place_names_are_not_night_sky(intent, tag) -> None:
+    tags = _tags_for_intent(intent)
+
+    assert tag in tags
+    assert (("leisure", "nature_reserve") in tags) is (tag == ("leisure", "nature_reserve"))
+
+
 def test_triggers_match_whole_words_only() -> None:
     # "search" is not "sea", "surface" is not "surf".
     assert ("natural", "beach") not in _tags_for_intent("search for a textured surface")
