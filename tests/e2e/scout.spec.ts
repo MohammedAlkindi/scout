@@ -308,6 +308,17 @@ test("shows verified map photos with credit and an honest gap otherwise", async 
 
 test("credits looked-up photos to their author and licence page", async ({ page }) => {
   const [first, second] = recommendationFixture.recommendations;
+  // The photo is made up. Serve a pixel: asked for it, Wikimedia answers with
+  // an error and the page swaps the image for "Photo could not load".
+  await page.route("https://thumb.wikimedia.org/**", (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    }),
+  );
   await openFixtureScout(page, {
     ...recommendationFixture,
     recommendations: [
