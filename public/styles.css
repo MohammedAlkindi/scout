@@ -658,8 +658,18 @@ textarea {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: 56px minmax(0, 1fr);
+  grid-template-rows: 56px minmax(0, 1fr) auto;
   background: var(--bg);
+}
+
+/* Licences of the map and weather data, visible on every screen. */
+.data-credits {
+  padding: var(--s2) var(--s4);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: center;
 }
 
 .topbar {
@@ -1888,7 +1898,10 @@ dialog::backdrop {
   }
   .main {
     height: 100dvh;
-    grid-template-rows: 52px minmax(0, 1fr);
+    grid-template-rows: 52px minmax(0, 1fr) auto;
+  }
+  .data-credits {
+    padding-bottom: max(var(--s2), env(safe-area-inset-bottom));
   }
   .app-shell > .sidebar {
     display: none;
@@ -1905,8 +1918,7 @@ dialog::backdrop {
     padding: 6px 10px;
   }
   .content {
-    padding: var(--s5) var(--s4);
-    padding-bottom: max(var(--s6), env(safe-area-inset-bottom));
+    padding: var(--s5) var(--s4) var(--s6);
   }
   .view--search {
     padding-top: var(--s4);

@@ -1,5 +1,5 @@
 // Scout Service Worker for Offline Field Planning
-const CACHE_NAME = 'scout-v4';
+const CACHE_NAME = 'scout-v5';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',

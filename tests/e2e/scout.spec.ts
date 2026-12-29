@@ -389,6 +389,23 @@ test("says Scout is busy instead of waiting forever", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Find photography spots" })).toBeEnabled();
 });
 
+test("links the licences of the map and weather data on every screen", async ({ page }) => {
+  await openFixtureScout(page);
+  const credits = page.locator(".data-credits");
+  const links: Array<[string, string]> = [
+    ["OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"],
+    ["ODbL", "https://opendatacommons.org/licenses/odbl/1-0/"],
+    ["Open-Meteo.com", "https://open-meteo.com/"],
+    ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
+  ];
+  for (const [name, href] of links) {
+    await expect(credits.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+  }
+  await expect(credits).toBeInViewport();
+  await page.setViewportSize({ width: 375, height: 700 });
+  await expect(credits).toBeInViewport();
+});
+
 test("persists settings changes and applies them to units and time format", async ({ page }) => {
   await routeRecommendation(page);
   await page.goto("/");
