@@ -73,6 +73,9 @@ _utc_offset_cache: TTLCache[int] = TTLCache()
 MAX_RECOMMENDATIONS = 3
 DEFAULT_RADIUS_MILES = 15.0
 DEFAULT_LOCATION_LIMIT = 10
+# Recommendations score a wider pool than the nearest ten, so a better place a
+# little farther off can still win.
+RANKING_CANDIDATE_LIMIT = 60
 _CACHE_KEY_COORD_PRECISION = 3  # ~110m grouping: close enough to share a cache entry
 
 
@@ -684,7 +687,7 @@ async def build_recommendation(
     now = datetime.now(timezone.utc)
 
     try:
-        candidates = await _find_locations_cached(latitude, longitude, radius_miles, intent, DEFAULT_LOCATION_LIMIT)
+        candidates = await _find_locations_cached(latitude, longitude, radius_miles, intent, RANKING_CANDIDATE_LIMIT)
         conditions = await _fetch_conditions_cached(latitude, longitude)
     except (NoCandidatesFoundError, RateLimitedError, UpstreamServiceError) as exc:
         if _is_muscat_demo_request(latitude, longitude, intent, resolved_shot_type):

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 from dataclasses import dataclass, replace
 from time import monotonic, perf_counter
 from typing import Optional
@@ -31,7 +32,11 @@ _endpoint_cooldowns: dict[str, float] = {}
 
 _EARTH_RADIUS_MILES = 3958.8
 _MAX_RAW_RESULTS = 30
+# Overpass sends one union query, so it searches only a profile's first tags.
 _MAX_TAGS_PER_QUERY = 2
+_PHOTON_RESULTS_PER_TAG = 50
+# How close to a beach a viewpoint or cliff must be to count as coastal.
+_ON_THE_COAST_MILES = 0.35
 _FIRST_PASS_RADIUS_MILES = 1.0
 _SECOND_PASS_RADIUS_MILES = 3.0
 _THIRD_PASS_RADIUS_MILES = 8.0
@@ -43,53 +48,77 @@ _LOCATION_UNAVAILABLE_MESSAGE = (
     "Location search is temporarily unavailable. Try a more specific intent or smaller search radius."
 )
 
-# Free-text keyword -> OSM (key, value) tag pairs to search for. A
-# description can match multiple keywords; matched tag sets are unioned.
-_KEYWORD_TAGS: dict[str, list[tuple[str, str]]] = {
-    "waterfall": [("natural", "waterfall")],
-    "sunset": [("tourism", "viewpoint")],
-    "sunrise": [("tourism", "viewpoint")],
-    "landscape": [("tourism", "viewpoint"), ("natural", "peak")],
-    "mountain": [("natural", "peak")],
-    "peak": [("natural", "peak")],
-    "summit": [("natural", "peak")],
-    "hike": [("tourism", "viewpoint"), ("leisure", "nature_reserve")],
-    "hiking": [("tourism", "viewpoint"), ("leisure", "nature_reserve")],
-    "trail": [("leisure", "nature_reserve")],
-    "beach": [("natural", "beach")],
-    "coast": [("natural", "beach"), ("natural", "cliff")],
-    "cliff": [("natural", "cliff")],
-    "lake": [("natural", "water")],
-    "water": [("natural", "water")],
-    "forest": [("natural", "wood"), ("leisure", "nature_reserve")],
-    "wildlife": [("leisure", "nature_reserve"), ("natural", "wood")],
-    "bird": [("leisure", "nature_reserve")],
-    "urban": [("tourism", "attraction")],
-    "architecture": [("tourism", "attraction"), ("historic", "building")],
-    "city": [("tourism", "attraction")],
-    "street": [("tourism", "attraction")],
-    "park": [("leisure", "park")],
-    "portrait": [("leisure", "park"), ("tourism", "attraction")],
-    "romantic": [("leisure", "park"), ("tourism", "viewpoint"), ("tourism", "attraction")],
-    "couple": [("leisure", "park"), ("tourism", "viewpoint"), ("tourism", "attraction")],
-    "engagement": [("leisure", "park"), ("tourism", "viewpoint"), ("tourism", "attraction")],
-    "proposal": [("leisure", "park"), ("tourism", "viewpoint"), ("tourism", "attraction")],
-    "wedding": [("leisure", "park"), ("tourism", "viewpoint"), ("tourism", "attraction")],
-    "astro": [("natural", "peak"), ("tourism", "viewpoint")],
-    "stars": [("natural", "peak"), ("tourism", "viewpoint")],
-    "night": [("natural", "peak"), ("tourism", "viewpoint")],
-    "photography": [("tourism", "viewpoint"), ("leisure", "park")],
-    "photos": [("tourism", "viewpoint"), ("leisure", "park")],
-    "photo": [("tourism", "viewpoint"), ("leisure", "park")],
-    "shoot": [("tourism", "viewpoint"), ("leisure", "park")],
-}
+Tag = tuple[str, str]
 
-_DEFAULT_TAGS: list[tuple[str, str]] = [
-    ("tourism", "viewpoint"),
-    ("leisure", "park"),
-]
 
-_CATEGORY_BY_TAG: dict[tuple[str, str], str] = {
+@dataclass(frozen=True)
+class _SearchProfile:
+    """What to search OpenStreetMap for when an intent names an activity."""
+
+    words: re.Pattern[str]
+    tags: tuple[Tag, ...]
+    # Only beaches, and viewpoints or cliffs beside one.
+    coast_only: bool = False
+    # A lounge with a view is a real skyline spot; elsewhere it is just a bar.
+    venues_ok: bool = False
+
+
+def _profile(words: str, *tags: Tag, coast_only: bool = False, venues_ok: bool = False) -> _SearchProfile:
+    return _SearchProfile(re.compile(rf"\b(?:{words})\b"), tags, coast_only, venues_ok)
+
+
+_VIEWPOINT: Tag = ("tourism", "viewpoint")
+_ATTRACTION: Tag = ("tourism", "attraction")
+_PARK: Tag = ("leisure", "park")
+_GARDEN: Tag = ("leisure", "garden")
+_RESERVE: Tag = ("leisure", "nature_reserve")
+_PEAK: Tag = ("natural", "peak")
+_BEACH: Tag = ("natural", "beach")
+_CLIFF: Tag = ("natural", "cliff")
+_WATER: Tag = ("natural", "water")
+_WOOD: Tag = ("natural", "wood")
+_STARGAZING: tuple[Tag, ...] = (_PEAK, _VIEWPOINT, _RESERVE)
+
+# Checked in order and the first match wins, so specific activities come before
+# general words. Triggers match whole words ("sea" is not in "search").
+_SEARCH_PROFILES: tuple[_SearchProfile, ...] = (
+    _profile(r"waterfalls?", ("natural", "waterfall")),
+    _profile(r"astro\w*|stars?|stargazing|milky way|night sky|meteors?", *_STARGAZING),
+    _profile(r"bird\w*", _RESERVE, ("natural", "wetland"), _WATER),
+    _profile(r"wildlife|animals?", _RESERVE, _WOOD, _PARK),
+    _profile(
+        r"coast\w*|beach\w*|sea|seaside|seascapes?|ocean\w*|shore(?:line)?s?|surf(?:ing|ers?)?",
+        _BEACH, _CLIFF, _VIEWPOINT, coast_only=True,
+    ),
+    _profile(r"cliffs?", _CLIFF, _VIEWPOINT),
+    _profile(r"waterfront|lake(?:s|side)?|water|river(?:s|side)?|harbou?r|ponds?", _WATER, _BEACH),
+    _profile(r"skylines?|blue hour|city lights|cityscapes?", _VIEWPOINT, venues_ok=True),
+    _profile(r"night", *_STARGAZING),
+    _profile(r"architectur\w*|buildings?|historic\w*", _ATTRACTION, ("historic", "building"), ("historic", "monument")),
+    _profile(r"streets?|markets?", ("highway", "pedestrian"), ("amenity", "marketplace"), ("place", "square")),
+    _profile(r"hik(?:e|es|er|ers|ing)|trails?|trek\w*|backpack\w*", _PEAK, _VIEWPOINT, _RESERVE),
+    _profile(r"mountains?|peaks?|summits?", _PEAK, _VIEWPOINT),
+    _profile(r"forests?|woods?|woodland", _WOOD, _RESERVE),
+    _profile(r"romantic|couples?|engagement|proposals?|weddings?", _PARK, _GARDEN, _VIEWPOINT),
+    _profile(r"portraits?|headshots?|family|families|gardens?", _PARK, _GARDEN),
+    _profile(r"parks?", _PARK),
+    _profile(r"city|urban|downtown", _ATTRACTION),
+    _profile(r"landscapes?|scenic|viewpoints?|views?|sunsets?|sunrises?|panoram\w*", _VIEWPOINT, _PEAK),
+)
+_DEFAULT_PROFILE = _profile("", _VIEWPOINT, _PARK)
+
+# Map points that are not places to shoot: companies and homes tagged as
+# viewpoints or beaches (seen live in Muscat and San Francisco), private
+# property, and nude beaches.
+_NOT_A_PLACE_NAME = re.compile(
+    r"\b(?:l\.?l\.?c|ltd|inc|trading|private|home|house|nudist|naturist|clothing[ -]optional|بيت|منزل|شركة|مؤسسة)\b",
+    re.IGNORECASE,
+)
+# Bars and members' clubs.
+_VENUE_NAME = re.compile(r"\b(?:lounge|club)\b", re.IGNORECASE)
+_BARE_POINT_KINDS = frozenset({"scenic viewpoint", "beach", "coastal cliff"})
+
+_CATEGORY_BY_TAG: dict[Tag, str] = {
     ("natural", "peak"): "mountain summit",
     ("natural", "waterfall"): "waterfall",
     ("natural", "beach"): "beach",
@@ -101,6 +130,12 @@ _CATEGORY_BY_TAG: dict[tuple[str, str], str] = {
     ("leisure", "nature_reserve"): "nature reserve",
     ("leisure", "park"): "urban park",
     ("historic", "building"): "historic architecture",
+    ("natural", "wetland"): "wetland",
+    ("leisure", "garden"): "garden",
+    ("historic", "monument"): "monument",
+    ("highway", "pedestrian"): "pedestrian street",
+    ("amenity", "marketplace"): "market",
+    ("place", "square"): "public square",
 }
 
 
@@ -131,15 +166,19 @@ class LocationCandidate:
     osm_type: Optional[str] = None
 
 
-def _tags_for_intent(intent: str) -> list[tuple[str, str]]:
+def _profile_for_intent(intent: str) -> _SearchProfile:
     text = intent.lower()
-    matched: list[tuple[str, str]] = []
-    for keyword, tags in _KEYWORD_TAGS.items():
-        if keyword in text:
-            for tag in tags:
-                if tag not in matched:
-                    matched.append(tag)
-    return (matched or _DEFAULT_TAGS)[:_MAX_TAGS_PER_QUERY]
+    return next((profile for profile in _SEARCH_PROFILES if profile.words.search(text)), _DEFAULT_PROFILE)
+
+
+def _tags_for_intent(intent: str) -> list[Tag]:
+    return list(_profile_for_intent(intent).tags)
+
+
+def _no_candidates_message(profile: _SearchProfile) -> str:
+    if profile.coast_only:
+        return "No named beach or coast viewpoint found within this radius. Try a larger radius or another activity."
+    return "No named locations found matching this description in the given radius."
 
 
 def _haversine_miles(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -230,6 +269,12 @@ _TERRAIN_BASE_DIFFICULTY: dict[str, float] = {
     "urban park": 0.15,
     "landmark": 0.2,
     "historic architecture": 0.15,
+    "wetland": 0.4,
+    "garden": 0.15,
+    "monument": 0.15,
+    "pedestrian street": 0.1,
+    "market": 0.15,
+    "public square": 0.1,
 }
 # natural=peak/cliff is handled by the explicit override at the bottom of
 # _accessibility_difficulty instead of this table, since it must win even
@@ -439,7 +484,8 @@ async def _find_overpass_locations(
     Raises UpstreamServiceError on network failure and NoCandidatesFoundError
     when the search succeeds but nothing named matches within the radius.
     """
-    tags = _tags_for_intent(intent)
+    profile = _profile_for_intent(intent)
+    tags = list(profile.tags[:_MAX_TAGS_PER_QUERY])
 
     last_upstream_error: Optional[UpstreamServiceError] = None
     last_rate_limit_error: Optional[RateLimitedError] = None
@@ -502,7 +548,7 @@ async def _find_overpass_locations(
                     continue
 
                 successful_queries += 1
-                candidates = _candidates_from_elements(lat, lng, data.get("elements", []))
+                candidates = _suitable(_candidates_from_elements(lat, lng, data.get("elements", [])), profile)
                 if candidates:
                     logger.info(
                         "Found %s OSM candidates radius_miles=%.1f tag_count=%s",
@@ -522,10 +568,36 @@ async def _find_overpass_locations(
     if successful_queries == 0 and last_upstream_error is not None:
         raise last_upstream_error
 
-    raise NoCandidatesFoundError("No named locations found matching this description in the given radius.")
+    raise NoCandidatesFoundError(_no_candidates_message(profile))
 
 
-def _photon_candidates(lat: float, lng: float, radius_miles: float, tags: list[tuple[str, str]], data: dict) -> list[LocationCandidate]:
+def _is_not_a_place(candidate: LocationCandidate, profile: _SearchProfile) -> bool:
+    if candidate.terrain_type not in _BARE_POINT_KINDS:
+        return False
+    if _NOT_A_PLACE_NAME.search(candidate.name):
+        return True
+    return not profile.venues_ok and _VENUE_NAME.search(candidate.name) is not None
+
+
+def _suitable(candidates: list[LocationCandidate], profile: _SearchProfile) -> list[LocationCandidate]:
+    """Keep places on the coast for a coastal search, and drop points that are not places."""
+    if profile.coast_only:
+        beaches = [candidate for candidate in candidates if candidate.terrain_type == "beach"]
+        candidates = [
+            candidate for candidate in candidates
+            if candidate.terrain_type == "beach"
+            or any(
+                _haversine_miles(beach.latitude, beach.longitude, candidate.latitude, candidate.longitude)
+                <= _ON_THE_COAST_MILES
+                for beach in beaches
+            )
+        ]
+    return [candidate for candidate in candidates if not _is_not_a_place(candidate, profile)]
+
+
+def _photon_candidates(
+    lat: float, lng: float, radius_miles: float, tags: list[Tag], data: dict, profile: Optional[_SearchProfile] = None
+) -> list[LocationCandidate]:
     """Normalize verified GeoJSON facts; never fill missing access tags."""
     features = data.get("features")
     if not isinstance(features, list):
@@ -567,6 +639,8 @@ def _photon_candidates(lat: float, lng: float, radius_miles: float, tags: list[t
             candidates.append(replace(candidate, data_source="photon"))
             seen.add(identity)
     candidates.sort(key=lambda candidate: candidate.distance_miles)
+    if profile is not None:
+        candidates = _suitable(candidates, profile)
     return _drop_same_place_duplicates(candidates)
 
 
@@ -591,24 +665,35 @@ def _drop_same_place_duplicates(candidates: list[LocationCandidate]) -> list[Loc
 
 
 async def _find_photon_locations(lat: float, lng: float, radius_miles: float, intent: str, limit: int) -> list[LocationCandidate]:
-    tags = _tags_for_intent(intent)
+    profile = _profile_for_intent(intent)
     # Photon reverse searches nearby POIs by principal OSM tags. Unlike text
     # search this does not depend on the place name containing an English word.
+    # One request per tag, so a common tag (fifty downtown viewpoints) cannot
+    # push a rarer, farther one (a beach) out of the results.
     params: list[tuple[str, object]] = [
         ("lat", lat), ("lon", lng), ("radius", min(radius_miles * 1.609344, 5000)),
-        ("limit", _MAX_RAW_RESULTS), ("lang", "en"),
+        ("limit", _PHOTON_RESULTS_PER_TAG), ("lang", "en"),
     ]
-    params.extend(("osm_tag", f"{key}:{value}") for key, value in tags)
     started = perf_counter()
     try:
         async with asyncio.timeout(config.PHOTON_TIMEOUT_SECONDS):
             async with httpx.AsyncClient(timeout=config.PHOTON_TIMEOUT_SECONDS) as client:
-                response = await client.get(config.PHOTON_BASE_URL, params=params, headers={"User-Agent": config.HTTP_USER_AGENT})
-                response.raise_for_status()
-                data = response.json()
-                if not isinstance(data, dict):
-                    raise ValueError("expected feature collection")
-                candidates = _photon_candidates(lat, lng, radius_miles, tags, data)
+                responses = await asyncio.gather(*(
+                    client.get(
+                        config.PHOTON_BASE_URL,
+                        params=[*params, ("osm_tag", f"{key}:{value}")],
+                        headers={"User-Agent": config.HTTP_USER_AGENT},
+                    )
+                    for key, value in profile.tags
+                ))
+                features: list = []
+                for response in responses:
+                    response.raise_for_status()
+                    data = response.json()
+                    if not isinstance(data, dict) or not isinstance(data.get("features"), list):
+                        raise ValueError("expected feature collection")
+                    features.extend(data["features"])
+                candidates = _photon_candidates(lat, lng, radius_miles, list(profile.tags), {"features": features}, profile)
     except httpx.HTTPStatusError as exc:
         outcome = "rate_limited" if exc.response.status_code == 429 else "http_error"
         record_upstream_call("photon", outcome, round((perf_counter() - started) * 1000), exc.response.status_code)
@@ -623,7 +708,7 @@ async def _find_photon_locations(lat: float, lng: float, radius_miles: float, in
         raise UpstreamServiceError(_LOCATION_UNAVAILABLE_MESSAGE) from exc
     record_upstream_call("photon", "success", round((perf_counter() - started) * 1000), response.status_code)
     if not candidates:
-        raise NoCandidatesFoundError("No named locations found matching this description in the given radius.")
+        raise NoCandidatesFoundError(_no_candidates_message(profile))
     return candidates[:limit]
 
 

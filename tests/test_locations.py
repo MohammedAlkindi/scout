@@ -1,5 +1,7 @@
 """Unit tests for OpenStreetMap location-query shaping."""
 
+import pytest
+
 from server.services.locations import (
     _build_overpass_query,
     _candidates_from_elements,
@@ -22,6 +24,34 @@ def test_default_intent_avoids_broad_water_query() -> None:
     tags = _tags_for_intent("somewhere nice")
 
     assert tags == [("tourism", "viewpoint"), ("leisure", "park")]
+
+
+@pytest.mark.parametrize(
+    "intent,tag",
+    [
+        ("sunset landscape near the coast with foreground texture", ("natural", "beach")),
+        ("scenic viewpoint for landscape photography with good visibility", ("tourism", "viewpoint")),
+        ("waterfront landscape photography location with reflections and open light", ("natural", "water")),
+        ("quiet portrait location with soft light shade and easy access", ("leisure", "garden")),
+        ("romantic couple portrait location with soft light and low crowds", ("leisure", "park")),
+        ("beach portrait location with soft light and easy access", ("natural", "beach")),
+        ("urban blue hour viewpoint with strong lines and city lights", ("tourism", "viewpoint")),
+        ("urban street photography location with texture and public activity", ("amenity", "marketplace")),
+        ("urban architecture photography location with strong geometry", ("historic", "monument")),
+        ("wildlife photography nature reserve or quiet park with low disturbance", ("leisure", "nature_reserve")),
+        ("bird photography location near water nature reserve or open park", ("natural", "wetland")),
+        ("short morning hiking trail with good visibility and scenic viewpoint", ("natural", "peak")),
+        ("easy park walk with good light and low access friction", ("leisure", "park")),
+        ("night sky astro photography viewpoint away from bright city lights", ("natural", "peak")),
+    ],
+)
+def test_each_activity_searches_for_its_kind_of_place(intent, tag) -> None:
+    assert tag in _tags_for_intent(intent)
+
+
+def test_triggers_match_whole_words_only() -> None:
+    # "search" is not "sea", "surface" is not "surf".
+    assert ("natural", "beach") not in _tags_for_intent("search for a textured surface")
 
 
 def test_overpass_query_filters_to_named_features() -> None:

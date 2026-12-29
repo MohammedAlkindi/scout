@@ -66,8 +66,15 @@ fallback for the Muscat sample flow.
 errors.
 
 `server/services/locations.py`
-: OpenStreetMap/Overpass integration. Converts tags into terrain, access,
-permit, crowd, and image metadata signals.
+: OpenStreetMap integration through Photon or Overpass. Converts tags into
+terrain, access, permit, crowd, and image metadata signals. The activity
+named in the intent picks what to search for (the first matching profile
+wins). Photon is asked once per tag, up to 50 places each; a coastal search
+keeps beaches and only those viewpoints or cliffs within 0.35 mile of one;
+viewpoints and beaches named like a company, home, private property, nude
+beach, lounge or club are dropped (lounges and clubs stay for skyline
+searches). Recommendations rank up to 60 of the
+result; `/api/locations` returns the nearest `limit` (10 by default).
 
 `server/services/scorer.py`
 : Pure scoring model. This is intentionally network-free so the ranking logic

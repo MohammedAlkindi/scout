@@ -10,6 +10,16 @@ User-visible changes to Scout. Dates are when the change reached `main`.
   locations, is now closed. It answers 404 unless switched on for local
   debugging.
 
+### Fixed
+
+- Each activity now searches for its own kind of place. A coastal search
+  returns beaches, and viewpoints or cliffs beside one, instead of downtown
+  viewpoints; night sky looks for peaks and reserves; portraits for parks and
+  gardens.
+- Map points named like a company, a home, private property, a nude beach, a
+  lounge or a club are no longer offered as viewpoints or beaches.
+- Recommendations rank up to 60 nearby places instead of the 10 nearest.
+
 ## 2026-11-30 (later)
 
 ### Added

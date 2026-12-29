@@ -13,7 +13,8 @@ The full recommendation flow uses:
 - origin latitude and longitude
 - free-text intent
 - optional shot type
-- nearby OpenStreetMap candidates
+- up to 60 nearby OpenStreetMap candidates of the kind the activity calls for
+  (see `server/services/locations.py`)
 - upcoming golden-hour and blue-hour windows
 - current and hourly weather
 - inferred crowd, access, and permit signals

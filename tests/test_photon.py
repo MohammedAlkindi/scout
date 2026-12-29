@@ -106,6 +106,78 @@ def _point(name, osm_type, osm_id, lng, lat):
     }
 
 
+COASTAL_SUNSET = "sunset landscape near the coast with foreground texture"
+
+
+def _feature(name, key, value, osm_id, lat, lng, extra=None):
+    properties = {"name": name, "osm_key": key, "osm_value": value, "osm_id": osm_id, "osm_type": "N"}
+    if extra:
+        properties["extra"] = extra
+    return {"properties": properties, "geometry": {"type": "Point", "coordinates": [lng, lat]}}
+
+
+def _answer_by_tag(features):
+    """Return only the features whose tag the request asked for, as Photon does."""
+    def respond(request):
+        wanted = set(request.url.params.get_list("osm_tag"))
+        matched = [f for f in features if f"{f['properties']['osm_key']}:{f['properties']['osm_value']}" in wanted]
+        return httpx.Response(200, json={"features": matched})
+    return respond
+
+
+def test_coastal_search_returns_only_places_on_the_coast(monkeypatch):
+    # San Francisco: lounges, a company and a house downtown; a beach and an overlook beside it.
+    transport(monkeypatch, _answer_by_tag([
+        _feature("The View Lounge", "tourism", "viewpoint", 1, 37.7853, -122.4047),
+        _feature("Top of the Mark", "tourism", "viewpoint", 2, 37.7917, -122.4101),
+        _feature("Mirrors L.L.C", "tourism", "viewpoint", 3, 37.7880, -122.4070),
+        _feature("بيت", "tourism", "viewpoint", 4, 37.7881, -122.4071),
+        _feature("Baker Beach", "natural", "beach", 5, 37.7936, -122.4837),
+        _feature("Baker Beach Overlook", "tourism", "viewpoint", 6, 37.7945, -122.4830),
+        _feature("Private Beach", "natural", "beach", 7, 37.8060, -122.4500),
+        # A members' club (seen live in Muscat) and a nude beach are not places to shoot.
+        _feature("Ras Al Hamra Club Beach", "natural", "beach", 8, 37.8000, -122.4700),
+        _feature("Baker Beach (Clothing-Optional Area)", "natural", "beach", 9, 37.7970, -122.4830),
+    ]))
+    result = asyncio.run(locations.find_locations(37.7879, -122.4075, 15, COASTAL_SUNSET))
+    assert sorted(place.name for place in result) == ["Baker Beach", "Baker Beach Overlook"]
+
+
+def test_coastal_search_with_no_coast_nearby_says_so(monkeypatch):
+    transport(monkeypatch, _answer_by_tag([_feature("City Viewpoint", "tourism", "viewpoint", 1, 37.79, -122.41)]))
+    with pytest.raises(NoCandidatesFoundError, match="coast"):
+        asyncio.run(locations.find_locations(37.7879, -122.4075, 15, COASTAL_SUNSET))
+
+
+@pytest.mark.parametrize("name", ["The View Lounge", "Mirrors L.L.C", "Al Noor Trading", "بيت"])
+def test_scenic_search_skips_points_that_are_not_places(monkeypatch, name):
+    transport(monkeypatch, _answer_by_tag([
+        _feature(name, "tourism", "viewpoint", 1, 23.5880, 58.3830),
+        _feature("Lighthouse Point", "tourism", "viewpoint", 2, 23.5900, 58.3850),
+    ]))
+    result = asyncio.run(locations.find_locations(23.5880, 58.3829, 15, "scenic viewpoint for landscape photography"))
+    assert [place.name for place in result] == ["Lighthouse Point"]
+
+
+def test_recommendation_ranks_places_beyond_the_ten_nearest(monkeypatch):
+    # Fourteen nearer parks carry a notability tag (busier); the fifteenth is quiet.
+    parks = [_feature(f"Park {i}", "leisure", "park", i, 23.5793 + i * 0.0005, 58.4025, {"wikidata": f"Q{i}"})
+             for i in range(1, 15)]
+    parks.append(_feature("Quiet Park", "leisure", "park", 99, 23.5793 + 15 * 0.0005, 58.4025))
+    transport(monkeypatch, _answer_by_tag(parks))
+    monkeypatch.setattr(orchestration, "_locations_cache", TTLCache())
+
+    async def conditions(*args):
+        return ConditionsResult(current=WeatherSnapshot(cloud_cover_pct=25, wind_speed_mph=5,
+                                visibility_miles=10, precipitation_probability_pct=0, temperature_f=80), forecast_24h=[])
+
+    monkeypatch.setattr(orchestration, "_fetch_conditions_cached", conditions)
+    response = TestClient(app).post("/api/recommendation", json={"latitude": 23.5793, "longitude": 58.4025,
+                                    "intent": "park walk", "radius_miles": 15, "shot_type": "landscape"})
+    assert response.status_code == 200
+    assert response.json()["recommendations"][0]["location_name"] == "Quiet Park"
+
+
 def test_same_place_mapped_twice_is_listed_once():
     data = {"features": [
         # A node and an area for one viewpoint, 30 m apart.
