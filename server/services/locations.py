@@ -135,6 +135,8 @@ _NOT_A_PLACE_NAME = re.compile(
 )
 # A home, when a word for one is the whole name; "Cliff House" is a landmark.
 _HOME_NAME = re.compile(r"(?:(?:my|our|the) )?(?:home|house)|(?:ال)?(?:بيت|منزل)(?:ي|نا)?", re.IGNORECASE)
+# Not listed, but still shoreline: these show where the coast is.
+_NUDE_BEACH_NAME = re.compile(r"\b(?:nudist|naturist|clothing[ -]optional)\b", re.IGNORECASE)
 # Bars and members' clubs.
 _VENUE_NAME = re.compile(r"\b(?:lounge|club)\b", re.IGNORECASE)
 _BARE_POINT_KINDS = frozenset({"scenic viewpoint", "beach", "coastal cliff"})
@@ -612,20 +614,24 @@ def _is_not_a_place(candidate: LocationCandidate, profile: _SearchProfile) -> bo
 
 
 def _suitable(candidates: list[LocationCandidate], profile: _SearchProfile) -> list[LocationCandidate]:
-    """Drop points that are not places, then keep a coastal search on the coast."""
-    candidates = [candidate for candidate in candidates if not _is_not_a_place(candidate, profile)]
-    if profile.coast_only:
-        marks = [candidate for candidate in candidates if candidate.terrain_type in profile.coast_marks]
-        candidates = [
-            candidate for candidate in candidates
-            if candidate.terrain_type in profile.coast_marks
-            or any(
-                _haversine_miles(mark.latitude, mark.longitude, candidate.latitude, candidate.longitude)
-                <= _ON_THE_COAST_MILES
-                for mark in marks
-            )
-        ]
-    return candidates
+    """Drop points that are not places, and keep a coastal search on the coast."""
+    places = [candidate for candidate in candidates if not _is_not_a_place(candidate, profile)]
+    if not profile.coast_only:
+        return places
+    marks = [
+        candidate for candidate in candidates
+        if candidate.terrain_type in profile.coast_marks
+        and (candidate in places or _NUDE_BEACH_NAME.search(candidate.name))
+    ]
+    return [
+        candidate for candidate in places
+        if candidate.terrain_type in profile.coast_marks
+        or any(
+            _haversine_miles(mark.latitude, mark.longitude, candidate.latitude, candidate.longitude)
+            <= _ON_THE_COAST_MILES
+            for mark in marks
+        )
+    ]
 
 
 def _photon_candidates(

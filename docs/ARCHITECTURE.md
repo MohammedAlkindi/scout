@@ -71,7 +71,8 @@ terrain, access, permit, crowd, and image metadata signals. The activity
 named in the intent picks what to search for (the first matching profile
 wins). Photon is asked once per tag, up to 50 places each; a coastal search
 keeps beaches (and cliffs, when the search asks for them) and only those
-viewpoints or cliffs within 0.35 mile of one;
+viewpoints or cliffs within 0.35 mile of one (a nude beach is not listed but
+still counts);
 viewpoints and beaches named like a company, private property, nude beach,
 lounge or club, or named only "house" or "home", are dropped (lounges and
 clubs stay for skyline searches). Recommendations rank up to 60 of the

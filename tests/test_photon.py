@@ -174,6 +174,17 @@ def test_only_a_name_that_is_just_a_home_is_dropped(monkeypatch):
     assert [place.name for place in result] == ["Cliff House"]
 
 
+def test_a_nude_beach_is_not_listed_but_still_marks_the_coast(monkeypatch):
+    # San Francisco: the only beach within 0.35 miles of Immigrant Point Overlook
+    # is the clothing-optional end of Baker Beach.
+    transport(monkeypatch, _answer_by_tag([
+        _feature("Baker Beach (Clothing-Optional Area)", "natural", "beach", 1, 37.7970, -122.4830),
+        _feature("Immigrant Point Overlook", "tourism", "viewpoint", 2, 37.7962, -122.4779),
+    ]))
+    result = asyncio.run(locations.find_locations(37.7879, -122.4075, 15, COASTAL_SUNSET))
+    assert [place.name for place in result] == ["Immigrant Point Overlook"]
+
+
 def test_coastal_search_with_no_coast_nearby_says_so(monkeypatch):
     transport(monkeypatch, _answer_by_tag([_feature("City Viewpoint", "tourism", "viewpoint", 1, 37.79, -122.41)]))
     with pytest.raises(NoCandidatesFoundError, match="coast"):
