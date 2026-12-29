@@ -68,6 +68,11 @@ The final score is a weighted blend:
 The response exposes these sub-scores in `score_breakdown` so the UI can show
 why a recommendation ranked well.
 
+Bad weather then shrinks the whole score, not only the weather share: up to 40%
+off as the rain chance rises from 30% to 100%, up to 30% off as visibility
+falls from 5 miles to none, and up to 20% off as wind rises from 25 to 45 mph.
+The three multiply. In fair weather the score is exactly the weighted blend.
+
 ## Travel Styles
 
 A request can name a `travel_style`. Each style is data in

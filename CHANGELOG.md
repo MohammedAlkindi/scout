@@ -14,6 +14,8 @@ User-visible changes to Scout. Dates are when the change reached `main`.
 
 - Night-sky searches offer the dark hours between dusk and dawn, not golden or
   blue hour.
+- Likely rain, poor visibility and gales now lower the whole score; a stormy
+  evening no longer scores around 70.
 - Each activity now searches for its own kind of place. A coastal search
   returns beaches, and viewpoints or cliffs beside one, instead of downtown
   viewpoints; night sky looks for peaks and reserves; portraits for parks and

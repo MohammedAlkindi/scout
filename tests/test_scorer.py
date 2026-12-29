@@ -114,6 +114,44 @@ def test_high_precipitation_probability_reduces_score() -> None:
     assert dry.score > rainy.score
 
 
+@pytest.mark.parametrize(
+    "bad_weather",
+    [
+        {"precipitation_probability_pct": 90.0},
+        {"visibility_miles": 0.5},
+        {"wind_speed_mph": 45.0},
+    ],
+    ids=["rain", "fog", "gale"],
+)
+def test_bad_weather_lowers_the_whole_score(bad_weather) -> None:
+    location = make_location()
+    light = WindowLightContext(phase=LightPhase.GOLDEN_HOUR, centrality=1.0)
+
+    fair = score_window(location, light, make_weather(), ShotType.LANDSCAPE)
+    bad = score_window(location, light, make_weather(**bad_weather), ShotType.LANDSCAPE)
+
+    # Perfect light, no crowd and easy access must not hide it.
+    assert fair.score - bad.score >= 18
+
+
+def test_a_storm_scores_low() -> None:
+    storm = make_weather(cloud_cover_pct=100.0, wind_speed_mph=40.0, visibility_miles=1.0,
+                         precipitation_probability_pct=95.0)
+    result = score_window(make_location(), WindowLightContext(phase=LightPhase.GOLDEN_HOUR), storm)
+
+    assert result.score < 40
+    assert "visibility is poor" in result.explanation
+    assert "bad weather lowers the score" in result.explanation
+
+
+def test_fair_weather_keeps_the_weighted_blend() -> None:
+    result = score_window(make_location(), WindowLightContext(phase=LightPhase.GOLDEN_HOUR),
+                          make_weather(precipitation_probability_pct=30.0, wind_speed_mph=25.0, visibility_miles=5.0))
+    parts = result.breakdown
+
+    assert result.score == round(parts.light * 0.35 + parts.weather * 0.30 + parts.crowd * 0.20 + parts.access * 0.15)
+
+
 def test_high_crowd_level_reduces_score() -> None:
     weather = make_weather()
     light = WindowLightContext(phase=LightPhase.GOLDEN_HOUR, centrality=1.0)
