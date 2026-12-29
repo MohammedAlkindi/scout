@@ -119,7 +119,7 @@ _SEARCH_PROFILES: tuple[_SearchProfile, ...] = (
     _profile(r"romantic|couples?|engagement|proposals?|weddings?", _PARK, _GARDEN, _VIEWPOINT),
     _profile(r"portraits?|headshots?|family|families|gardens?", _PARK, _GARDEN),
     _profile(r"parks?", _PARK),
-    _profile(r"city|urban|downtown", _ATTRACTION),
+    _profile(r"city|urban|downtown", _VIEWPOINT, _ATTRACTION),
     # "night" alone: after the named activities, so a night market is a market.
     _profile(r"night", *_STARGAZING, night_sky=True),
     _profile(r"landscapes?|scenic|viewpoints?|views?|sunsets?|sunrises?|panoram\w*", _VIEWPOINT, _PEAK),

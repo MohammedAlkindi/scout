@@ -101,6 +101,14 @@ def test_triggers_match_whole_words_only() -> None:
     assert ("natural", "beach") not in _tags_for_intent("search for a textured surface")
 
 
+@pytest.mark.parametrize("intent", ["sunset over the city", "view of downtown from a hill", "urban"])
+def test_city_searches_include_viewpoints(intent) -> None:
+    tags = _tags_for_intent(intent)
+
+    assert ("tourism", "viewpoint") in tags
+    assert ("tourism", "attraction") in tags
+
+
 def test_overpass_query_filters_to_named_features() -> None:
     query = _build_overpass_query(40.7128, -74.006, 1000.0, [("leisure", "park")])
 
