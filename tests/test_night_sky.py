@@ -1,5 +1,6 @@
 """Night-sky searches are planned and scored for when it is dark."""
-from datetime import date, datetime
+import asyncio
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -141,3 +142,24 @@ def test_dark_window_runs_from_dusk_to_the_next_dawn(latitude, longitude, on_dat
 
 def test_no_dark_window_where_the_sun_stays_high():
     assert golden_hour.dark_window(64.15, -21.94, date(2026, 6, 21)) is None
+
+
+@pytest.mark.parametrize(
+    "place,start,phase",
+    [
+        # 2 PM on December 29 in Honolulu is already December 30 in UTC.
+        ((21.3069, -157.8583), "2026-12-30T00:00:00+00:00", LightPhase.DAYLIGHT),
+        # 6:10 AM on December 30 in Auckland is still December 29 in UTC.
+        ((-36.8485, 174.7633), "2026-12-29T17:10:00+00:00", LightPhase.GOLDEN_HOUR),
+    ],
+    ids=["west of UTC", "east of UTC"],
+)
+def test_a_window_is_dated_where_the_place_is_not_in_utc(monkeypatch, place, start, phase):
+    async def conditions(*args):
+        return ConditionsResult(current=CLEAR, forecast_24h=[])
+
+    monkeypatch.setattr(orchestration, "_fetch_conditions_cached", conditions)
+    begin = datetime.fromisoformat(start)
+    scored = asyncio.run(
+        orchestration.score_window(*place, begin, begin + timedelta(minutes=30), shot_type=ShotType.ASTRO))
+    assert scored.light_phase == phase

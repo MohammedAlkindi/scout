@@ -227,6 +227,15 @@ def _solar_day(lat: float, lng: float, on_date: date) -> tuple[float, float, flo
     return lw, phi, dec, n, m, l, _solar_transit_j(ds, m, l)
 
 
+def solar_date(lng: float, at: datetime) -> date:
+    """The date of the solar day `at` falls in at this longitude.
+
+    Local mean solar time, which needs no time zone database: at 2 PM in
+    Honolulu it is already tomorrow in UTC.
+    """
+    return (at.astimezone(timezone.utc) + timedelta(hours=lng / 15.0)).date()
+
+
 def dark_window(lat: float, lng: float, evening: date) -> Optional[TimeWindow]:
     """The night that starts on `evening`: from dusk until the next dawn.
 

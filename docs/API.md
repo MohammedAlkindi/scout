@@ -200,7 +200,9 @@ curl "http://127.0.0.1:8420/api/locations?lat=23.5791&lng=58.4026&intent=sunset%
 
 ## `POST /api/score-window`
 
-Scores one location and time window against live conditions.
+Scores one location and time window against live conditions. The window's day
+is taken from the longitude, so the same instant sent in UTC or with a local
+offset scores the same. Send times with `Z` or an offset.
 
 Request body:
 

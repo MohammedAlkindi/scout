@@ -273,11 +273,12 @@ async def score_window(
     if window_end <= window_start:
         raise InvalidRequestError("window_end must be after window_start")
 
-    golden = golden_hour_service.compute_golden_hour(latitude, longitude, window_start.date())
+    midpoint = window_start + (window_end - window_start) / 2
+    on_date = golden_hour_service.solar_date(longitude, midpoint)
+    golden = golden_hour_service.compute_golden_hour(latitude, longitude, on_date)
     light = classify_window(golden, window_start, window_end)
 
     conditions = await _fetch_conditions_cached(latitude, longitude)
-    midpoint = window_start + (window_end - window_start) / 2
     weather = _weather_snapshot_from_conditions(conditions, midpoint)
 
     location = LocationConditions(

@@ -42,6 +42,9 @@ User-visible changes to Scout. Dates are when the change reached `main`.
   destination lookup; the request is sent twice more before giving up.
 - A search that runs long shows the places the map service has already
   returned, within 20 seconds, instead of failing.
+- `score_window` (`/api/score-window` and MCP) takes a window's date from the
+  place's longitude, so a Honolulu afternoon sent in UTC is no longer scored as
+  after dark.
 
 ## 2026-11-30 (later)
 
