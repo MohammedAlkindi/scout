@@ -109,6 +109,33 @@ def test_city_searches_include_viewpoints(intent) -> None:
     assert ("tourism", "attraction") in tags
 
 
+@pytest.mark.parametrize(
+    "intent,tag",
+    [
+        ("architecture near Lake Shore Drive", ("historic", "building")),
+        ("sunrise on the North Shore mountains", ("natural", "peak")),
+        ("sea of clouds over the mountains", ("natural", "peak")),
+        ("cloud sea from the summit", ("natural", "peak")),
+        ("reflections along the lake shore", ("natural", "water")),
+    ],
+)
+def test_a_name_or_figure_of_speech_is_not_the_coast(intent, tag) -> None:
+    tags = _tags_for_intent(intent)
+
+    assert tag in tags
+    assert ("natural", "cliff") not in tags
+
+
+@pytest.mark.parametrize(
+    "intent",
+    ["sunset over the sea", "rocky shore at dusk", "along the shoreline", "sunrise over the Sea of Oman",
+     "surfing on the North Shore", "beaches near Lake Shore Drive"],
+)
+def test_the_sea_and_the_shore_are_still_the_coast(intent) -> None:
+    assert ("natural", "beach") in _tags_for_intent(intent)
+    assert ("natural", "cliff") in _tags_for_intent(intent)
+
+
 def test_overpass_query_filters_to_named_features() -> None:
     query = _build_overpass_query(40.7128, -74.006, 1000.0, [("leisure", "park")])
 

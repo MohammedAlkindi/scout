@@ -194,10 +194,20 @@ class PartialPlaces(list[LocationCandidate]):
 
 
 _CLIFF_WORD = re.compile(r"\bcliffs?\b")
+# A coast word inside a name or a figure of speech ("Lake Shore Drive", "the
+# North Shore mountains", "a sea of clouds") does not ask for the coast, and the
+# shore of a lake is a lake. These are left out before the profiles are matched.
+_NOT_THE_COAST = re.compile(
+    r"\b(?:(?:\w+ )?shore (?:drive|road|street|avenue|boulevard|parkway)"
+    r"|(?:north|south|east|west) shores?"
+    r"|(?<=lake )shores?"
+    r"|sea of (?:clouds?|fog|mist|lights|flowers|sand|dunes|trees|green)"
+    r"|cloud sea)\b"
+)
 
 
 def _profile_for_intent(intent: str) -> _SearchProfile:
-    text = intent.lower()
+    text = _NOT_THE_COAST.sub(" ", intent.lower())
     profile = next((profile for profile in _SEARCH_PROFILES if profile.words.search(text)), _DEFAULT_PROFILE)
     # "Sea cliffs": the cliff asked for shows the coast itself, with or without a beach.
     if profile.coast_only and _CLIFF_WORD.search(text):
