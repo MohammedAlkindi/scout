@@ -14,8 +14,9 @@ User-visible changes to Scout. Dates are when the change reached `main`.
 
 - Night-sky searches offer the dark hours between dusk and dawn, not golden or
   blue hour.
-- Likely rain, poor visibility and gales now lower the whole score; a stormy
-  evening no longer scores around 70.
+- Likely rain, poor visibility, gales and heavy cloud now lower the whole
+  score; a stormy evening no longer scores around 70, and an overcast night sky
+  no longer scores in the 80s.
 - A busy service now says so. A request that would queue more than eight
   seconds for a map or weather slot gets a "Scout is busy" message, and the
   page stops waiting after 45 seconds instead of spinning.

@@ -144,6 +144,28 @@ def test_a_storm_scores_low() -> None:
     assert "bad weather lowers the score" in result.explanation
 
 
+@pytest.mark.parametrize(
+    "shot_type,phase,at_most",
+    [(ShotType.ASTRO, LightPhase.NIGHT, 45), (ShotType.LANDSCAPE, LightPhase.GOLDEN_HOUR, 75)],
+    ids=["night-sky", "sunset"],
+)
+def test_full_cloud_cannot_score_high_when_the_sky_is_the_shot(shot_type, phase, at_most) -> None:
+    result = score_window(make_location(), WindowLightContext(phase=phase),
+                          make_weather(cloud_cover_pct=100.0), shot_type)
+
+    assert result.score <= at_most
+
+
+def test_overcast_does_not_lower_a_portrait() -> None:
+    location = make_location()
+    light = WindowLightContext(phase=LightPhase.GOLDEN_HOUR)
+
+    broken = score_window(location, light, make_weather(cloud_cover_pct=60.0), ShotType.PORTRAIT)
+    overcast = score_window(location, light, make_weather(cloud_cover_pct=100.0), ShotType.PORTRAIT)
+
+    assert broken.score - overcast.score <= 3
+
+
 def test_fair_weather_keeps_the_weighted_blend() -> None:
     result = score_window(make_location(), WindowLightContext(phase=LightPhase.GOLDEN_HOUR),
                           make_weather(precipitation_probability_pct=30.0, wind_speed_mph=25.0, visibility_miles=5.0))
