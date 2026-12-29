@@ -348,7 +348,7 @@ def _is_muscat_demo_request(latitude: float, longitude: float, intent: str, shot
 
 def _infer_shot_type(intent: str) -> ShotType:
     text = intent.lower()
-    if _NIGHT_SKY_WORDS.search(text):
+    if _NIGHT_SKY_WORDS.search(text) or locations_service.searches_for_night_sky(intent):
         return ShotType.ASTRO
     for shot_type, keywords in _SHOT_TYPE_KEYWORDS.items():
         if any(keyword in text for keyword in keywords):

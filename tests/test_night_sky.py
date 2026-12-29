@@ -24,7 +24,8 @@ CLEAR = WeatherSnapshot(cloud_cover_pct=2, wind_speed_mph=4, visibility_miles=12
                         precipitation_probability_pct=0, temperature_f=70)
 
 
-def _recommend_night_sky(monkeypatch):
+def _recommend_night_sky(monkeypatch, intent="night sky astro photography viewpoint away from bright city lights",
+                         shot_type="astro"):
     peak = LocationCandidate(
         name="Jebel Viewpoint", latitude=23.57, longitude=58.39, distance_miles=1.3, terrain_type="mountain summit",
         accessibility_notes="accessibility unknown -- verify locally", accessibility_difficulty=0.6,
@@ -42,8 +43,8 @@ def _recommend_night_sky(monkeypatch):
     monkeypatch.setattr(orchestration, "_fetch_conditions_cached", conditions)
     response = TestClient(app).post("/api/recommendation", json={
         "latitude": MUSCAT[0], "longitude": MUSCAT[1],
-        "intent": "night sky astro photography viewpoint away from bright city lights",
-        "shot_type": "astro",
+        "intent": intent,
+        **({"shot_type": shot_type} if shot_type else {}),
     })
     assert response.status_code == 200
     return response.json()["recommendations"][0]
@@ -63,6 +64,13 @@ def test_night_sky_search_offers_the_dark_hours(monkeypatch):
     assert _sun_altitude(MUSCAT, start) == pytest.approx(-18, abs=0.5)
     assert _sun_altitude(MUSCAT, end) == pytest.approx(-18, abs=0.5)
     assert end > start
+
+
+def test_a_plain_night_search_offers_the_dark_hours_too(monkeypatch):
+    # It searches dark places, so golden hour would contradict the search.
+    best = _recommend_night_sky(monkeypatch, "night photography away from town", shot_type=None)
+
+    assert best["light_phase"] == "night"
 
 
 def test_night_sky_window_says_when_it_never_gets_dark(monkeypatch):
@@ -92,6 +100,9 @@ def test_night_sky_window_says_when_it_never_gets_dark(monkeypatch):
         ("moody seascape with dark skies", False),
         ("Meteor Crater at sunset", False),
         ("photograph a meteor shower", True),
+        ("night photography away from town", True),
+        ("night market food stalls", False),
+        ("night street photography", False),
     ],
 )
 def test_only_night_sky_words_ask_for_the_dark_hours(intent, night_sky):

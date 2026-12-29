@@ -63,10 +63,14 @@ class _SearchProfile:
     coast_only: bool = False
     # A lounge with a view is a real skyline spot; elsewhere it is just a bar.
     venues_ok: bool = False
+    # Searches dark places, so the light to offer is the dark hours.
+    night_sky: bool = False
 
 
-def _profile(words: str, *tags: Tag, coast_only: bool = False, venues_ok: bool = False) -> _SearchProfile:
-    return _SearchProfile(re.compile(rf"\b(?:{words})\b"), tags, coast_only, venues_ok)
+def _profile(
+    words: str, *tags: Tag, coast_only: bool = False, venues_ok: bool = False, night_sky: bool = False
+) -> _SearchProfile:
+    return _SearchProfile(re.compile(rf"\b(?:{words})\b"), tags, coast_only, venues_ok, night_sky)
 
 
 _VIEWPOINT: Tag = ("tourism", "viewpoint")
@@ -93,7 +97,7 @@ NIGHT_SKY_WORDS = (
 # general words. Triggers match whole words ("sea" is not in "search").
 _SEARCH_PROFILES: tuple[_SearchProfile, ...] = (
     _profile(r"waterfalls?", ("natural", "waterfall")),
-    _profile(NIGHT_SKY_WORDS, *_STARGAZING),
+    _profile(NIGHT_SKY_WORDS, *_STARGAZING, night_sky=True),
     _profile(r"bird\w*", _RESERVE, ("natural", "wetland"), _WATER),
     _profile(r"wildlife|animals?", _RESERVE, _WOOD, _PARK),
     _profile(
@@ -113,7 +117,7 @@ _SEARCH_PROFILES: tuple[_SearchProfile, ...] = (
     _profile(r"parks?", _PARK),
     _profile(r"city|urban|downtown", _ATTRACTION),
     # "night" alone: after the named activities, so a night market is a market.
-    _profile(r"night", *_STARGAZING),
+    _profile(r"night", *_STARGAZING, night_sky=True),
     _profile(r"landscapes?|scenic|viewpoints?|views?|sunsets?|sunrises?|panoram\w*", _VIEWPOINT, _PEAK),
 )
 _DEFAULT_PROFILE = _profile("", _VIEWPOINT, _PARK)
@@ -180,6 +184,10 @@ class LocationCandidate:
 def _profile_for_intent(intent: str) -> _SearchProfile:
     text = intent.lower()
     return next((profile for profile in _SEARCH_PROFILES if profile.words.search(text)), _DEFAULT_PROFILE)
+
+
+def searches_for_night_sky(intent: str) -> bool:
+    return _profile_for_intent(intent).night_sky
 
 
 def _tags_for_intent(intent: str) -> list[Tag]:
