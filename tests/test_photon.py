@@ -243,6 +243,23 @@ def test_a_failed_tag_request_fails_the_search_and_is_not_remembered(monkeypatch
     assert sorted(asked) == one_per_tag  # both asked again: neither answer was kept
     assert sorted(place.name for place in places) == ["Jebel Peak", "Lighthouse Point"]
 
+@pytest.mark.parametrize(
+    "query",
+    ["radius_miles=nan", "radius_miles=inf", "radius_miles=0", "radius_miles=101", "limit=-1", "limit=0", "limit=61"],
+)
+def test_the_locations_route_refuses_a_radius_or_limit_out_of_range(monkeypatch, query):
+    asked = []
+
+    def respond(request):
+        asked.append(request)
+        return httpx.Response(200, json={"features": []})
+
+    transport(monkeypatch, respond)
+    response = TestClient(app).get(f"/api/locations?lat=23.58&lng=58.40&intent=park&{query}")
+    assert response.status_code == 422
+    assert asked == []
+
+
 def test_recommendation_ranks_places_beyond_the_ten_nearest(monkeypatch):
     # Fourteen nearer parks carry a notability tag (busier); the fifteenth is quiet.
     parks = [_feature(f"Park {i}", "leisure", "park", i, 23.5793 + i * 0.0005, 58.4025, {"wikidata": f"Q{i}"})

@@ -185,8 +185,10 @@ Query parameters:
 | `lat` | number | Latitude, -90 to 90. |
 | `lng` | number | Longitude, -180 to 180. |
 | `intent` | string | Free-text scouting intent. |
-| `radius_miles` | number | Optional. Defaults to `15`. |
-| `limit` | number | Optional. Defaults to `10`. |
+| `radius_miles` | number | Optional. Defaults to `15`; above 0, at most 100. |
+| `limit` | number | Optional. Defaults to `10`; 1 to 60. |
+
+A value out of range is refused with status 422.
 
 Example:
 

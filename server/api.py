@@ -188,7 +188,12 @@ async def conditions_route(lat: float, lng: float) -> ConditionsResponse:
 
 @app.get("/api/locations", response_model=LocationsResponse, dependencies=[_rate_limited])
 async def locations_route(
-    lat: float, lng: float, intent: str, radius_miles: float = 15.0, limit: int = 10
+    lat: float,
+    lng: float,
+    intent: str,
+    # The bounds of RecommendationRequest; they also refuse nan and inf.
+    radius_miles: float = Query(15.0, gt=0, le=100),
+    limit: int = Query(10, ge=1, le=orchestration.RANKING_CANDIDATE_LIMIT),
 ) -> LocationsResponse:
     return await orchestration.get_locations(lat, lng, radius_miles, intent, limit)
 
