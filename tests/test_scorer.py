@@ -183,6 +183,23 @@ def test_overcast_costs_a_waterfall_or_a_forest_less_than_a_beach(terrain) -> No
     assert scores[terrain] > scores["beach"]
 
 
+@pytest.mark.parametrize("terrain", ["waterfall", "forest"])
+def test_cloud_still_hides_the_stars_over_a_waterfall_or_a_forest(terrain) -> None:
+    place = LocationCandidate(
+        name=terrain, latitude=23.6, longitude=58.4, distance_miles=1.0, terrain_type=terrain,
+        accessibility_notes="", accessibility_difficulty=0.1, permit_required=False, permit_notes=None,
+        crowd_level=CrowdLevel.LOW, osm_id=1, image_url=None, image_attribution=None,
+    )
+    start = datetime(2026, 1, 1, 17, tzinfo=timezone.utc)
+    context = WindowContext(
+        window=TimeWindow(start=start, end=start + timedelta(hours=10)),
+        light=WindowLightContext(phase=LightPhase.NIGHT),
+        weather=make_weather(cloud_cover_pct=100.0),
+    )
+
+    assert rank_places([place], [context], ShotType.ASTRO)[0].result.score <= 45
+
+
 def test_overcast_does_not_lower_a_portrait() -> None:
     location = make_location()
     light = WindowLightContext(phase=LightPhase.GOLDEN_HOUR)

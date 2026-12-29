@@ -73,8 +73,8 @@ off as the rain chance rises from 30% to 100%, up to 30% off as visibility
 falls from 5 miles to none, and up to 20% off as wind rises from 25 to 45 mph.
 Cloud counts too where the sky is the picture: up to 60% off a night-sky shoot
 as cover rises from 30% to 100%, and up to 20% off a landscape or urban golden
-or blue hour from 70% to 100%. Portraits, waterfalls and forests are never
-marked down this way.
+or blue hour from 70% to 100%. Portraits are never marked down this way, nor
+are waterfalls and forests except on a night-sky shoot.
 These multiply. In fair weather the score is exactly the weighted blend.
 
 ## Travel Styles
