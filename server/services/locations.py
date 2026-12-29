@@ -28,6 +28,8 @@ from server.services.scorer import CrowdLevel
 logger = logging.getLogger("scout.locations")
 
 _rate_limiter = TokenBucket(config.LOCATIONS_RATE_LIMIT_MAX_CALLS, config.LOCATIONS_RATE_LIMIT_PER_SECONDS)
+# Lookups made while someone types a destination queue apart from searches.
+_destination_rate_limiter = TokenBucket(config.LOCATIONS_RATE_LIMIT_MAX_CALLS, config.LOCATIONS_RATE_LIMIT_PER_SECONDS)
 _endpoint_cooldowns: dict[str, float] = {}
 
 _EARTH_RADIUS_MILES = 3958.8
@@ -712,15 +714,15 @@ async def _find_photon_locations(lat: float, lng: float, radius_miles: float, in
     return candidates[:limit]
 
 
-async def _take_provider_slot() -> None:
-    """Queue briefly for the outbound limiter, or say Scout is busy."""
-    if not await _rate_limiter.acquire(max_wait=config.RATE_LIMIT_MAX_WAIT_SECONDS):
+async def _take_provider_slot(limiter: TokenBucket) -> None:
+    """Queue briefly for an outbound limiter, or say Scout is busy."""
+    if not await limiter.acquire(max_wait=config.RATE_LIMIT_MAX_WAIT_SECONDS):
         raise RateLimitedError(BUSY_MESSAGE)
 
 
 async def find_locations(lat: float, lng: float, radius_miles: float, intent: str, limit: int = 10) -> list[LocationCandidate]:
     """Fetch named OSM places through the configured free provider."""
-    await _take_provider_slot()
+    await _take_provider_slot(_rate_limiter)
     if config.LOCATIONS_PROVIDER == "photon":
         return await _find_photon_locations(lat, lng, radius_miles, intent, limit)
     if config.LOCATIONS_PROVIDER == "overpass":
@@ -774,7 +776,7 @@ async def search_destinations(query: str) -> list[dict]:
         raise InvalidRequestError("Enter between 2 and 120 characters for a destination.")
 
     async def fetch() -> list[dict]:
-        await _take_provider_slot()
+        await _take_provider_slot(_destination_rate_limiter)
         started = perf_counter()
         try:
             async with asyncio.timeout(config.PHOTON_TIMEOUT_SECONDS):

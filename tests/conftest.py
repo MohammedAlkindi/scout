@@ -18,6 +18,7 @@ def fresh_provider_queues(monkeypatch: pytest.MonkeyPatch) -> None:
     Scout is busy because of) another test's searches."""
     for service in (locations, weather):
         monkeypatch.setattr(service, "_rate_limiter", TokenBucket(100, 1.0))
+    monkeypatch.setattr(locations, "_destination_rate_limiter", TokenBucket(100, 1.0))
 
 
 @pytest.fixture(autouse=True)

@@ -72,7 +72,7 @@ Optional environment variables:
 | `SCOUT_HTTP_TIMEOUT_SECONDS` | Outbound HTTP timeout. |
 | `SCOUT_WEATHER_CACHE_TTL_SECONDS` | Weather cache TTL. |
 | `SCOUT_LOCATIONS_CACHE_TTL_SECONDS` | Location cache TTL. |
-| `SCOUT_RATE_LIMIT_MAX_WAIT_SECONDS` | How long a request queues for an outbound map or weather slot before it gets a "Scout is busy" `429`. Defaults to `5`. |
+| `SCOUT_RATE_LIMIT_MAX_WAIT_SECONDS` | How long a request queues for an outbound map or weather slot before it gets a "Scout is busy" `429`. Destination typing and place searches queue separately. Defaults to `8`. |
 | `SCOUT_API_CLIENT_RATE_LIMIT_MAX_CALLS` | Per-client API bucket size. |
 | `SCOUT_API_CLIENT_RATE_LIMIT_PER_SECONDS` | Per-client API rate window. |
 | `SCOUT_DIAGNOSTICS` | `off` (default). `on` opens `/api/diagnostics`, which shows rough locations of recent searches; leave it off on the public deployment. |

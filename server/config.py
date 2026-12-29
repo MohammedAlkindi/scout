@@ -70,7 +70,7 @@ LOCATIONS_RATE_LIMIT_PER_SECONDS = _env_float("SCOUT_LOCATIONS_RATE_LIMIT_PER_SE
 
 # How long a request queues for one of those outbound slots before it is told
 # Scout is busy.
-RATE_LIMIT_MAX_WAIT_SECONDS = _env_float("SCOUT_RATE_LIMIT_MAX_WAIT_SECONDS", 5.0)
+RATE_LIMIT_MAX_WAIT_SECONDS = _env_float("SCOUT_RATE_LIMIT_MAX_WAIT_SECONDS", 8.0)
 
 # Photos and opening hours for shortlisted places: their OSM tags via
 # Nominatim lookup, then Wikidata and Wikimedia Commons. Keyless; see
