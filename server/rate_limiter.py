@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import Optional
 
 
 class TokenBucket:
@@ -42,13 +43,21 @@ class TokenBucket:
                 return True
             return False
 
-    async def acquire(self) -> None:
-        """Blocking: wait until a token is available, then consume it."""
+    async def acquire(self, max_wait: Optional[float] = None) -> bool:
+        """Blocking: wait until a token is available, then consume it.
+
+        With `max_wait`, return False as soon as the token is further away than
+        that, so the caller can say it is busy instead of leaving its own
+        request hanging.
+        """
+        deadline = None if max_wait is None else time.monotonic() + max_wait
         while True:
             async with self._lock:
                 self._refill()
                 if self._tokens >= 1:
                     self._tokens -= 1
-                    return
+                    return True
                 wait_time = (1 - self._tokens) / self._refill_rate
+            if deadline is not None and time.monotonic() + wait_time > deadline:
+                return False
             await asyncio.sleep(wait_time)

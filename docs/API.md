@@ -36,6 +36,7 @@ Common operational errors:
 | --- | --- | --- |
 | `404` | `No named locations found matching this description in the given radius.` | The provider responded, but Scout could not find named places for the intent/radius. |
 | `429` | `Location provider is rate-limited. Try a more specific intent or smaller search radius.` | OpenStreetMap Overpass throttled the request. This is more likely for broad intents in dense cities. |
+| `429` | `Scout is busy right now. Please try again in a minute.` | Scout's own queue for a free map or weather provider is longer than it will make a request wait. |
 | `502` | `Location search is temporarily unavailable. Try a more specific intent or smaller search radius.` | The location provider timed out, returned an unexpected response, or failed. |
 
 The browser uses `code`, `retryable`, and `recovery_hint` to show a recovery

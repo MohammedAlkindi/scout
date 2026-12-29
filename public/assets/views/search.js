@@ -11,6 +11,8 @@ const TRAVEL_STYLES = [
     ["accessible", "Easier access"],
 ];
 const LOCATION_PENDING = "Location pending";
+/** How long a search runs before the page says the map service is slow. */
+const SLOW_SEARCH_MS = 8000;
 /** Live results by normalised query, kept for the page's lifetime. */
 const liveCache = new Map();
 function describeGeolocationError(error) {
@@ -492,6 +494,9 @@ export function renderSearch(root, session, settings, recent, handlers) {
         status.textContent = `Checking places near ${shortPlaceName(destination.label)} against light windows and live weather…`;
         const skeleton = renderSkeleton();
         root.insertBefore(skeleton, example);
+        const slowNotice = setTimeout(() => {
+            status.textContent = "The free map service is slow right now. Still searching…";
+        }, SLOW_SEARCH_MS);
         handlers
             .onSubmit({
             location: destination,
@@ -508,6 +513,7 @@ export function renderSearch(root, session, settings, recent, handlers) {
             status.className = "status status--error";
             status.textContent = "Live scout stopped before recommendations were ready.";
             renderRecovery(error);
-        });
+        })
+            .finally(() => clearTimeout(slowNotice));
     });
 }

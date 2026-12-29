@@ -2,7 +2,16 @@
 
 import pytest
 
-from server.services import place_media
+from server.rate_limiter import TokenBucket
+from server.services import locations, place_media, weather
+
+
+@pytest.fixture(autouse=True)
+def fresh_provider_queues(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each test gets its own outbound limiters, so none waits on (or is told
+    Scout is busy because of) another test's searches."""
+    for service in (locations, weather):
+        monkeypatch.setattr(service, "_rate_limiter", TokenBucket(100, 1.0))
 
 
 @pytest.fixture(autouse=True)

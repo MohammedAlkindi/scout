@@ -68,6 +68,10 @@ WEATHER_RATE_LIMIT_PER_SECONDS = _env_float("SCOUT_WEATHER_RATE_LIMIT_PER_SECOND
 LOCATIONS_RATE_LIMIT_MAX_CALLS = _env_int("SCOUT_LOCATIONS_RATE_LIMIT_MAX_CALLS", 10)
 LOCATIONS_RATE_LIMIT_PER_SECONDS = _env_float("SCOUT_LOCATIONS_RATE_LIMIT_PER_SECONDS", 60.0)
 
+# How long a request queues for one of those outbound slots before it is told
+# Scout is busy.
+RATE_LIMIT_MAX_WAIT_SECONDS = _env_float("SCOUT_RATE_LIMIT_MAX_WAIT_SECONDS", 5.0)
+
 # Photos and opening hours for shortlisted places: their OSM tags via
 # Nominatim lookup, then Wikidata and Wikimedia Commons. Keyless; see
 # place_media.py.

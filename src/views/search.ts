@@ -35,6 +35,8 @@ const TRAVEL_STYLES: ReadonlyArray<readonly [TravelStyle, string]> = [
 ];
 
 const LOCATION_PENDING = "Location pending";
+/** How long a search runs before the page says the map service is slow. */
+const SLOW_SEARCH_MS = 8_000;
 
 /** Live results by normalised query, kept for the page's lifetime. */
 const liveCache = new Map<string, Destination[]>();
@@ -556,6 +558,9 @@ export function renderSearch(
     status.textContent = `Checking places near ${shortPlaceName(destination.label)} against light windows and live weather…`;
     const skeleton = renderSkeleton();
     root.insertBefore(skeleton, example);
+    const slowNotice = setTimeout(() => {
+      status.textContent = "The free map service is slow right now. Still searching…";
+    }, SLOW_SEARCH_MS);
 
     handlers
       .onSubmit({
@@ -573,6 +578,7 @@ export function renderSearch(
         status.className = "status status--error";
         status.textContent = "Live scout stopped before recommendations were ready.";
         renderRecovery(error);
-      });
+      })
+      .finally(() => clearTimeout(slowNotice));
   });
 }

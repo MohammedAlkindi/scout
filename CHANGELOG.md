@@ -16,6 +16,9 @@ User-visible changes to Scout. Dates are when the change reached `main`.
   blue hour.
 - Likely rain, poor visibility and gales now lower the whole score; a stormy
   evening no longer scores around 70.
+- A busy service now says so. A request that would queue more than five
+  seconds for a map or weather slot gets a "Scout is busy" message, and the
+  page stops waiting after 45 seconds instead of spinning.
 - Each activity now searches for its own kind of place. A coastal search
   returns beaches, and viewpoints or cliffs beside one, instead of downtown
   viewpoints; night sky looks for peaks and reserves; portraits for parks and

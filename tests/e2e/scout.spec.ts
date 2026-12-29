@@ -360,6 +360,24 @@ test("shows recovery actions when live scout fails", async ({ page }) => {
   await expect(page.locator(".source-notice").getByText("Demo fallback", { exact: true })).toBeVisible();
 });
 
+test("says Scout is busy instead of waiting forever", async ({ page }) => {
+  await page.clock.install();
+  // A server that accepts the search and never answers.
+  await page.route("**/api/recommendation", () => {});
+  await page.goto("/");
+  await useCoordinates(page, "23.5791", "58.4026");
+  await chooseActivity(page, "portrait", /^Quiet portrait/);
+  await submitScout(page);
+
+  await page.clock.fastForward("00:10");
+  await expect(page.getByRole("status").filter({ hasText: "slow right now. Still searching" })).toBeVisible();
+
+  await page.clock.fastForward("00:40");
+  await expect(page.getByRole("heading", { name: "Scout could not complete the live search." })).toBeVisible();
+  await expect(page.locator(".recovery-panel")).toContainText("Scout is busy and did not answer in time.");
+  await expect(page.getByRole("button", { name: "Find photography spots" })).toBeEnabled();
+});
+
 test("persists settings changes and applies them to units and time format", async ({ page }) => {
   await routeRecommendation(page);
   await page.goto("/");

@@ -29,5 +29,9 @@ class RateLimitedError(ScoutError):
     """A rate limit (ours or the upstream's) was exceeded."""
 
 
+# Our own queue for a free provider is longer than a person should wait.
+BUSY_MESSAGE = "Scout is busy right now. Please try again in a minute."
+
+
 class NoCandidatesFoundError(ScoutError):
     """No locations matched the requested area or intent."""

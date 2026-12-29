@@ -22,7 +22,7 @@ from typing import Optional, Union
 import httpx
 
 from server import config
-from server.errors import UpstreamServiceError
+from server.errors import BUSY_MESSAGE, RateLimitedError, UpstreamServiceError
 from server.observability import record_upstream_call
 from server.rate_limiter import TokenBucket
 from server.services.scorer import WeatherSnapshot
@@ -154,7 +154,8 @@ async def fetch_utc_offset_seconds(lat: float, lng: float) -> int:
 
 
 async def _fetch_open_meteo(params: dict[str, object]) -> dict:
-    await _rate_limiter.acquire()
+    if not await _rate_limiter.acquire(max_wait=config.RATE_LIMIT_MAX_WAIT_SECONDS):
+        raise RateLimitedError(BUSY_MESSAGE)
 
     started = perf_counter()
     try:

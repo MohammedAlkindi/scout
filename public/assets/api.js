@@ -34,13 +34,31 @@ async function extractErrorResponse(response) {
     }
     return { error: "Something went wrong reaching Scout. Please try again." };
 }
+/** Longer than a slow search that still succeeds, short enough not to seem frozen. */
+const REQUEST_TIMEOUT_MS = 45000;
 export async function fetchRecommendation(request) {
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), REQUEST_TIMEOUT_MS);
+    try {
+        return await requestRecommendation(request, deadline.signal);
+    }
+    catch (error) {
+        if (!deadline.signal.aborted)
+            throw error;
+        throw new ApiRequestError("Scout is busy and did not answer in time.", 0, "busy", true, "Wait a minute, then retry, or open the Muscat example.");
+    }
+    finally {
+        clearTimeout(timer);
+    }
+}
+async function requestRecommendation(request, signal) {
     let response;
     try {
         response = await fetch("/api/recommendation", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(request),
+            signal,
         });
     }
     catch {
