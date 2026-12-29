@@ -48,6 +48,12 @@ origin's IANA `timezone` so clients can show windows in destination time.
 Scout scores upcoming golden-hour and blue-hour windows first. If the current
 day's windows have passed, it looks at the next morning's windows.
 
+For the `astro` shot type it offers the dark hours instead: from dusk to dawn
+with the sun at least 18 degrees below the horizon (12 degrees where it never
+gets that low). Night scores as the best light there, and golden hour as a poor
+one. Where neither darkness happens, the golden and blue hours are offered with
+a caveat saying so. The moon is not considered.
+
 ## Score Components
 
 The final score is a weighted blend:

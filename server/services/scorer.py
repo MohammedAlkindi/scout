@@ -122,13 +122,23 @@ class ScoreResult:
     breakdown: ScoreBreakdown
 
 
-def _light_score(light: WindowLightContext) -> float:
-    base = {
-        LightPhase.GOLDEN_HOUR: 100.0,
-        LightPhase.BLUE_HOUR: 80.0,
-        LightPhase.DAYLIGHT: 45.0,
-        LightPhase.NIGHT: 20.0,
-    }[light.phase]
+_LIGHT_BASE = {
+    LightPhase.GOLDEN_HOUR: 100.0,
+    LightPhase.BLUE_HOUR: 80.0,
+    LightPhase.DAYLIGHT: 45.0,
+    LightPhase.NIGHT: 20.0,
+}
+# Stars need darkness, so the order reverses for night-sky shooting.
+_ASTRO_LIGHT_BASE = {
+    LightPhase.NIGHT: 100.0,
+    LightPhase.BLUE_HOUR: 40.0,
+    LightPhase.GOLDEN_HOUR: 20.0,
+    LightPhase.DAYLIGHT: 0.0,
+}
+
+
+def _light_score(light: WindowLightContext, shot_type: ShotType) -> float:
+    base = (_ASTRO_LIGHT_BASE if shot_type == ShotType.ASTRO else _LIGHT_BASE)[light.phase]
     centrality = max(0.0, min(1.0, light.centrality))
     # Edges of a phase are worth 85% of its center value, not a cliff to 0.
     return base * (0.85 + 0.15 * centrality)
@@ -235,7 +245,7 @@ def score_window(
     weights: ScoreWeights = DEFAULT_WEIGHTS,
 ) -> ScoreResult:
     """Score a location + time window from 0-100 with a plain-English explanation."""
-    light_score = _light_score(light)
+    light_score = _light_score(light, shot_type)
     weather_score = _weather_score(weather, shot_type)
     crowd_score = CROWD_SCORE[location.crowd_level]
     access_score = _access_score(location)

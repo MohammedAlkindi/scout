@@ -50,6 +50,8 @@ J0 = 0.0009
 SUNRISE_SUNSET_ANGLE = -0.833
 GOLDEN_HOUR_ANGLE = 6.0
 BLUE_HOUR_ANGLE = -6.0
+NAUTICAL_ANGLE = -12.0
+ASTRONOMICAL_ANGLE = -18.0
 
 
 class PolarDayError(Exception):
@@ -210,10 +212,8 @@ def _rise_set(
     return j_rise, j_set
 
 
-def compute_golden_hour(lat: float, lng: float, on_date: date) -> GoldenHourResult:
-    """Compute sunrise/sunset/golden hour/blue hour windows for a location and date."""
-    _validate_coords(lat, lng)
-
+def _solar_day(lat: float, lng: float, on_date: date) -> tuple[float, float, float, float, float, float, float]:
+    """The terms `_rise_set` needs for one solar day: lw, phi, dec, n, m, l, j_noon."""
     noon_utc = datetime(on_date.year, on_date.month, on_date.day, 12, 0, 0, tzinfo=timezone.utc)
 
     lw = RAD * -lng
@@ -224,7 +224,31 @@ def compute_golden_hour(lat: float, lng: float, on_date: date) -> GoldenHourResu
     m = _solar_mean_anomaly(ds)
     l = _ecliptic_longitude(m)
     dec = _declination(l)
-    j_noon = _solar_transit_j(ds, m, l)
+    return lw, phi, dec, n, m, l, _solar_transit_j(ds, m, l)
+
+
+def dark_window(lat: float, lng: float, evening: date) -> Optional[TimeWindow]:
+    """The night that starts on `evening`: from dusk until the next dawn.
+
+    Dark means the sun at least 18 degrees below the horizon (astronomical
+    night), or 12 degrees where it never gets that low on this date. None
+    where neither happens.
+    """
+    _validate_coords(lat, lng)
+    for angle in (ASTRONOMICAL_ANGLE, NAUTICAL_ANGLE):
+        _, j_dusk = _rise_set(angle, *_solar_day(lat, lng, evening))
+        j_dawn, _ = _rise_set(angle, *_solar_day(lat, lng, evening + timedelta(days=1)))
+        if j_dusk is not None and j_dawn is not None:
+            return TimeWindow(start=_from_julian(j_dusk), end=_from_julian(j_dawn))
+    return None
+
+
+def compute_golden_hour(lat: float, lng: float, on_date: date) -> GoldenHourResult:
+    """Compute sunrise/sunset/golden hour/blue hour windows for a location and date."""
+    _validate_coords(lat, lng)
+
+    noon_utc = datetime(on_date.year, on_date.month, on_date.day, 12, 0, 0, tzinfo=timezone.utc)
+    lw, phi, dec, n, m, l, j_noon = _solar_day(lat, lng, on_date)
 
     def azimuth_at(j: Optional[float]) -> float:
         if j is None:

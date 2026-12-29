@@ -1,0 +1,102 @@
+"""Night-sky searches are planned and scored for when it is dark."""
+from datetime import date, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from server import orchestration
+from server.api import app
+from server.services import golden_hour
+from server.services.locations import LocationCandidate
+from server.services.scorer import (
+    CrowdLevel,
+    LightPhase,
+    LocationConditions,
+    ShotType,
+    WeatherSnapshot,
+    WindowLightContext,
+    score_window,
+)
+from server.services.weather import ConditionsResult
+
+MUSCAT = (23.5880, 58.3829)
+CLEAR = WeatherSnapshot(cloud_cover_pct=2, wind_speed_mph=4, visibility_miles=12,
+                        precipitation_probability_pct=0, temperature_f=70)
+
+
+def _recommend_night_sky(monkeypatch):
+    peak = LocationCandidate(
+        name="Jebel Viewpoint", latitude=23.57, longitude=58.39, distance_miles=1.3, terrain_type="mountain summit",
+        accessibility_notes="accessibility unknown -- verify locally", accessibility_difficulty=0.6,
+        permit_required=False, permit_notes=None, crowd_level=CrowdLevel.LOW, osm_id=0,
+        image_url=None, image_attribution=None,
+    )
+
+    async def places(*args):
+        return [peak]
+
+    async def conditions(*args):
+        return ConditionsResult(current=CLEAR, forecast_24h=[])
+
+    monkeypatch.setattr(orchestration, "_find_locations_cached", places)
+    monkeypatch.setattr(orchestration, "_fetch_conditions_cached", conditions)
+    response = TestClient(app).post("/api/recommendation", json={
+        "latitude": MUSCAT[0], "longitude": MUSCAT[1],
+        "intent": "night sky astro photography viewpoint away from bright city lights",
+        "shot_type": "astro",
+    })
+    assert response.status_code == 200
+    return response.json()["recommendations"][0]
+
+
+def _sun_altitude(place, instant):
+    return golden_hour.get_solar_position(*place, instant).altitude_deg
+
+
+def test_night_sky_search_offers_the_dark_hours(monkeypatch):
+    best = _recommend_night_sky(monkeypatch)
+
+    assert best["light_phase"] == "night"
+    start = datetime.fromisoformat(best["best_window"]["start_utc"])
+    end = datetime.fromisoformat(best["best_window"]["end_utc"])
+    # Astronomical darkness: the sun at least 18 degrees below the horizon.
+    assert _sun_altitude(MUSCAT, start) == pytest.approx(-18, abs=0.5)
+    assert _sun_altitude(MUSCAT, end) == pytest.approx(-18, abs=0.5)
+    assert end > start
+
+
+def test_night_sky_window_says_when_it_never_gets_dark(monkeypatch):
+    # High latitudes in summer: no darkness to offer, so say so.
+    monkeypatch.setattr(golden_hour, "dark_window", lambda *args: None, raising=False)
+
+    best = _recommend_night_sky(monkeypatch)
+
+    assert any("does not get dark" in caveat for caveat in best["caveats"])
+
+
+def test_night_is_the_best_light_for_a_night_sky():
+    location = LocationConditions(name="Peak", crowd_level=CrowdLevel.LOW, permit_required=False,
+                                  accessibility_difficulty=0.1)
+    night = score_window(location, WindowLightContext(phase=LightPhase.NIGHT), CLEAR, ShotType.ASTRO)
+    golden = score_window(location, WindowLightContext(phase=LightPhase.GOLDEN_HOUR), CLEAR, ShotType.ASTRO)
+
+    assert night.breakdown.light == 100
+    assert night.score > golden.score
+
+
+@pytest.mark.parametrize("latitude,longitude,on_date,altitude", [
+    (23.5880, 58.3829, date(2026, 12, 29), -18),
+    # London at midsummer never reaches astronomical darkness.
+    (51.5074, -0.1278, date(2026, 6, 21), -12),
+])
+def test_dark_window_runs_from_dusk_to_the_next_dawn(latitude, longitude, on_date, altitude):
+    window = golden_hour.dark_window(latitude, longitude, on_date)
+
+    assert window.end > window.start
+    assert window.end.date() >= on_date
+    assert _sun_altitude((latitude, longitude), window.start) == pytest.approx(altitude, abs=0.5)
+    assert _sun_altitude((latitude, longitude), window.end) == pytest.approx(altitude, abs=0.5)
+
+
+def test_no_dark_window_where_the_sun_stays_high():
+    assert golden_hour.dark_window(64.15, -21.94, date(2026, 6, 21)) is None

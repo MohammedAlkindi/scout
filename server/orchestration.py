@@ -351,18 +351,33 @@ def _infer_shot_type(intent: str) -> ShotType:
     return ShotType.LANDSCAPE
 
 
-def _upcoming_light_windows(
-    latitude: float, longitude: float, now: datetime
-) -> list[tuple[GHTimeWindow, WindowLightContext]]:
-    """The windows of the first solar day that still has a window ahead.
+def _upcoming_dark_window(latitude: float, longitude: float, now: datetime) -> Optional[GHTimeWindow]:
+    """Tonight's dark hours, or the ones still running; None where it never gets dark."""
+    # Start two days back: east of UTC the night in progress began "yesterday".
+    for offset in (-2, -1, 0, 1):
+        window = golden_hour_service.dark_window(latitude, longitude, now.date() + timedelta(days=offset))
+        if window is not None and window.end > now:
+            return window
+    return None
 
-    Solar days are local: east of UTC, a place's next morning can begin
+
+def _upcoming_light_windows(
+    latitude: float, longitude: float, now: datetime, shot_type: Optional[ShotType] = None
+) -> list[tuple[GHTimeWindow, WindowLightContext]]:
+    """The dark hours for a night sky, otherwise the next golden and blue hours.
+
+    The light windows are those of the first solar day that still has one
+    ahead. Solar days are local: east of UTC, a place's next morning can begin
     before the UTC date changes, and west of UTC its evening can run past
     UTC midnight. So days around the UTC date are checked in order, and only
     windows that have not ended are returned. (Checking just the UTC date and
     then tomorrow's mornings returned windows that had already ended, e.g.
     Jakarta between sunrise and 00:00 UTC.)
     """
+    if shot_type == ShotType.ASTRO:
+        dark = _upcoming_dark_window(latitude, longitude, now)
+        if dark is not None:
+            return [(dark, WindowLightContext(phase=LightPhase.NIGHT))]
     for offset in (-1, 0, 1, 2):
         day = golden_hour_service.compute_golden_hour(latitude, longitude, now.date() + timedelta(days=offset))
         named = [day.blue_hour_morning, day.golden_hour_morning, day.golden_hour_evening, day.blue_hour_evening]
@@ -401,6 +416,8 @@ def _reason_tags(
         tags.append("Golden-hour timing")
     elif light.phase == LightPhase.BLUE_HOUR:
         tags.append("Blue-hour timing")
+    elif light.phase == LightPhase.NIGHT:
+        tags.append("Dark-sky hours")
     if weather.visibility_miles >= 8:
         tags.append("Clear visibility")
     if weather.precipitation_probability_pct <= 20:
@@ -510,6 +527,13 @@ def _with_media(item: RecommendationItem, media: MediaByPlace) -> Recommendation
 
 def _live_caveats(place: RankedPlace) -> list[str]:
     return _recommendation_caveats(place.candidate, place.weather)
+
+
+_NO_DARK_CAVEAT = "It does not get dark here on this date; the time shown is twilight."
+
+
+def _twilight_only_caveats(place: RankedPlace) -> list[str]:
+    return [_NO_DARK_CAVEAT, *_live_caveats(place)][:4]
 
 
 def _demo_caveats(place: RankedPlace) -> list[str]:
@@ -700,7 +724,11 @@ async def build_recommendation(
             return _build_demo_recommendation(latitude, longitude, intent, resolved_shot_type, now, travel_style)
         raise
 
-    window_light_pairs = _upcoming_light_windows(latitude, longitude, now)
+    window_light_pairs = _upcoming_light_windows(latitude, longitude, now, resolved_shot_type)
+
+    caveats_for: CaveatsFor = _live_caveats
+    if resolved_shot_type == ShotType.ASTRO and all(light.phase != LightPhase.NIGHT for _, light in window_light_pairs):
+        caveats_for = _twilight_only_caveats
 
     if not window_light_pairs:
         raise UpstreamServiceError("Could not determine an upcoming shoot window for this location.")
@@ -718,11 +746,11 @@ async def build_recommendation(
     if travel_style is not None and TRAVEL_STYLE_PROFILES[travel_style].constraints.open_now:
         local_time = await _local_time(latitude, longitude, now)
     ranked, travel_plan = _rank_for_style(
-        candidates, window_contexts, resolved_shot_type, travel_style, local_time, _live_caveats
+        candidates, window_contexts, resolved_shot_type, travel_style, local_time, caveats_for
     )
     shortlist = ranked[:MAX_RECOMMENDATIONS]
     items = [
-        _recommendation_item(rank, place, _live_caveats(place))
+        _recommendation_item(rank, place, caveats_for(place))
         for rank, place in enumerate(shortlist, start=1)
     ]
     media = await _shortlist_media(shortlist)

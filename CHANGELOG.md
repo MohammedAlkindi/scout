@@ -12,6 +12,8 @@ User-visible changes to Scout. Dates are when the change reached `main`.
 
 ### Fixed
 
+- Night-sky searches offer the dark hours between dusk and dawn, not golden or
+  blue hour.
 - Each activity now searches for its own kind of place. A coastal search
   returns beaches, and viewpoints or cliffs beside one, instead of downtown
   viewpoints; night sky looks for peaks and reserves; portraits for parks and
