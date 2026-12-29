@@ -25,6 +25,7 @@ from typing import Callable, Optional
 from server import config
 from server.cache import TTLCache
 from server.errors import InvalidRequestError, NoCandidatesFoundError, RateLimitedError, UpstreamServiceError
+from server.observability import coordinate_bucket
 from server.schemas import (
     ConditionsResponse,
     ForecastHourSchema,
@@ -723,9 +724,8 @@ async def build_recommendation(
         # and goes to the caller as one.
         if _is_muscat_demo_request(latitude, longitude, intent, resolved_shot_type):
             logger.warning(
-                "recommendation_demo_fallback lat=%.3f lng=%.3f reason=%s",
-                latitude,
-                longitude,
+                "recommendation_demo_fallback coordinate_bucket=%s reason=%s",
+                coordinate_bucket(latitude, longitude),
                 type(exc).__name__,
             )
             return _build_demo_recommendation(latitude, longitude, intent, resolved_shot_type, now, travel_style)

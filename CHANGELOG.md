@@ -9,6 +9,7 @@ User-visible changes to Scout. Dates are when the change reached `main`.
 - The diagnostics endpoint, which listed recent searches with their rough
   locations, is now closed. It answers 404 unless switched on for local
   debugging.
+- Exact search coordinates are no longer written to the server log.
 
 ### Fixed
 

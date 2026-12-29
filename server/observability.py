@@ -16,6 +16,9 @@ from datetime import datetime, timezone
 from typing import Mapping
 
 logger = logging.getLogger("scout.telemetry")
+# httpx writes every request URL at INFO, and those URLs carry the searcher's
+# coordinates.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 _MAX_RECENT_EVENTS = 40
 _JsonScalar = str | int | float | bool | None
